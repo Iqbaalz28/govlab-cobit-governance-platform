@@ -174,7 +174,7 @@ function AssessmentDetailWorkspace({ auth }: { auth: AuthMeData }) {
   const [attachTarget, setAttachTarget] = useState<{
     reviewId: string;
     criteriaCode: string;
-    sourceModule: "F0" | "M2" | "M3" | "M4" | "M5" | "M6";
+    sourceModule: "F0" | "M2" | "M3" | "M4" | "M5" | "M6" | "M8";
     sourceEntityType: string;
     sourceEntityId: string;
     relationNotes: string;
@@ -315,7 +315,7 @@ function AssessmentDetailWorkspace({ auth }: { auth: AuthMeData }) {
   }
 
   const MODULE_ENTITY_OPTIONS: Record<
-    "F0" | "M2" | "M3" | "M4" | "M5" | "M6",
+    "F0" | "M2" | "M3" | "M4" | "M5" | "M6" | "M8",
     ReadonlyArray<{ value: string; label: string }>
   > = {
     F0: [{ value: "evidence_record", label: "Bukti privat F0 (evidence_record)" }],
@@ -337,6 +337,10 @@ function AssessmentDetailWorkspace({ auth }: { auth: AuthMeData }) {
     M6: [
       { value: "policy", label: "Kebijakan (policy)" },
       { value: "document_version", label: "Versi dokumen SOP (document_version)" },
+    ],
+    M8: [
+      { value: "kpi_calculation", label: "Snapshot Kalkulasi KPI M8 (kpi_calculation)" },
+      { value: "service_metric", label: "Snapshot Metrik Layanan M8 (service_metric)" },
     ],
   };
 
@@ -733,7 +737,8 @@ function AssessmentDetailWorkspace({ auth }: { auth: AuthMeData }) {
                     | "M3"
                     | "M4"
                     | "M5"
-                    | "M6";
+                    | "M6"
+                    | "M8";
                   const firstType = MODULE_ENTITY_OPTIONS[mod][0]!.value;
                   setAttachTarget({
                     ...attachTarget,
@@ -749,6 +754,7 @@ function AssessmentDetailWorkspace({ auth }: { auth: AuthMeData }) {
                 <option value="M4">M4 — Manajemen Risiko</option>
                 <option value="M5">M5 — Perubahan TI</option>
                 <option value="M6">M6 — Kebijakan &amp; SOP</option>
+                <option value="M8">M8 — Performa &amp; SLA</option>
               </select>
             </div>
             <div>

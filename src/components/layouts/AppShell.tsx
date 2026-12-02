@@ -7,12 +7,15 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   AlertCircle,
+  BarChart3,
+  Bell,
   BookOpen,
   CalendarClock,
   ClipboardCheck,
   FileLock2,
   FileText,
   FolderKanban,
+  Gauge,
   GitPullRequest,
   Scale,
   HardDrive,
@@ -27,6 +30,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Tag,
+  Timer,
   UserCircle,
   Users,
   Wrench,
@@ -79,6 +83,12 @@ const M6_NAV_ITEMS = [
   { href: "/assessment-criteria", label: "Kriteria dan pemetaan", permission: "m7.criteria.read", icon: Scale },
 ] as const;
 
+const M8_NAV_ITEMS = [
+  { href: "/performance", label: "Performa & laporan", permission: "m8.metrics.read", icon: BarChart3 },
+  { href: "/sla-monitoring", label: "Pemantauan SLA", permission: "m8.sla.read", icon: Timer },
+  { href: "/kpis", label: "Katalog & histori KPI", permission: "m8.kpis.read", icon: Gauge },
+] as const;
+
 const F0_NAV_ITEMS = [
   { href: "/users", label: "Pengguna", permission: "f0.users.read", icon: Users },
   { href: "/roles", label: "Peran dan izin", permission: "f0.roles.read", icon: KeyRound },
@@ -100,6 +110,55 @@ export function AppShell({
   const [simulated, setSimulated] = useState(true);
   const [loading, setLoading] = useState(true);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const [notifError, setNotifError] = useState<string | null>(null);
+  const [notifications, setNotifications] = useState<
+    ReadonlyArray<{
+      readonly id: string;
+      readonly type: string;
+      readonly title: string;
+      readonly message: string;
+      readonly readAt: string | null;
+      readonly createdAt: string;
+    }>
+  >([]);
+
+  async function loadNotifications() {
+    setNotifLoading(true);
+    setNotifError(null);
+    try {
+      const res = await fetch("/api/v1/notifications", { credentials: "same-origin" });
+      if (!res.ok) throw new Error("Gagal memuat notifikasi.");
+      const json = (await res.json()) as {
+        data?: ReadonlyArray<{
+          readonly id: string;
+          readonly type: string;
+          readonly title: string;
+          readonly message: string;
+          readonly readAt: string | null;
+          readonly createdAt: string;
+        }>;
+      };
+      setNotifications(json.data ?? []);
+    } catch {
+      setNotifError("Tidak dapat memuat daftar notifikasi.");
+    } finally {
+      setNotifLoading(false);
+    }
+  }
+
+  async function handleMarkNotificationRead(id: string) {
+    const res = await fetch(`/api/v1/notifications/${id}/read`, {
+      method: "PATCH",
+      credentials: "same-origin",
+    });
+    if (res.ok) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, readAt: new Date().toISOString() } : n)),
+      );
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -317,6 +376,44 @@ export function AppShell({
             </>
           ) : null}
 
+          {M8_NAV_ITEMS.some((item) => permSet.has(item.permission)) ? (
+            <>
+              <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
+                Performa &amp; SLA M8
+              </p>
+              <nav aria-label="Navigasi performa dan SLA M8" className="space-y-1">
+                {M8_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(
+                  (item) => {
+                    const Icon = item.icon;
+                    const isActive =
+                      pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ${
+                          isActive
+                            ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-sm)]"
+                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                          <Icon
+                            aria-hidden="true"
+                            className="h-4 w-4 text-[var(--text-muted)]"
+                            strokeWidth={1.5}
+                          />
+                        </span>
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  },
+                )}
+              </nav>
+            </>
+          ) : null}
+
           <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
             Fondasi F0
           </p>
@@ -405,11 +502,29 @@ export function AppShell({
           </div>
         ) : null}
 
-        <header className="flex h-14 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6">
+        <header className="relative flex h-14 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6">
           <h1 className="text-[16px] font-medium text-[var(--text-primary)]">
             {title}
           </h1>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="Notifikasi in-app"
+              onClick={() => {
+                const next = !notifOpen;
+                setNotifOpen(next);
+                if (next) void loadNotifications();
+              }}
+              className="relative inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-2.5 text-[12px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <Bell className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Notifikasi</span>
+              {notifications.filter((n) => !n.readAt).length > 0 ? (
+                <span className="rounded-full bg-[var(--sem-warning-bg)] px-1.5 font-mono text-[11px] text-[var(--sem-warning)]">
+                  {notifications.filter((n) => !n.readAt).length}
+                </span>
+              ) : null}
+            </button>
             <span className="hidden font-mono text-[12px] text-[var(--text-muted)] sm:inline">
               {auth.email}
             </span>
@@ -421,6 +536,53 @@ export function AppShell({
               Keluar
             </button>
           </div>
+          {notifOpen ? (
+            <div className="absolute top-14 right-6 z-30 w-[360px] max-w-[90vw] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 shadow-[var(--shadow-sm)]">
+              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2">
+                <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                  Notifikasi Akun Anda
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(false)}
+                  className="text-[12px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  Tutup
+                </button>
+              </div>
+              {notifLoading ? (
+                <p className="py-3 text-[12px] text-[var(--text-muted)]">Memuat notifikasi...</p>
+              ) : notifError ? (
+                <p className="py-3 text-[12px] text-[var(--sem-negative)]">{notifError}</p>
+              ) : notifications.length === 0 ? (
+                <p className="py-3 text-[12px] text-[var(--text-muted)]">
+                  Tidak ada notifikasi untuk akun Anda saat ini.
+                </p>
+              ) : (
+                <ul className="mt-2 max-h-[300px] divide-y divide-[var(--border-hairline)] overflow-y-auto text-[12px]">
+                  {notifications.map((n) => (
+                    <li key={n.id} className="py-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-medium text-[var(--text-primary)]">{n.title}</p>
+                        {!n.readAt ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleMarkNotificationRead(n.id)}
+                            className="shrink-0 text-[11px] text-[var(--accent-primary)] hover:underline"
+                          >
+                            Tandai dibaca
+                          </button>
+                        ) : (
+                          <span className="shrink-0 text-[11px] text-[var(--text-muted)]">Dibaca</span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-[var(--text-secondary)]">{n.message}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6 md:px-8">

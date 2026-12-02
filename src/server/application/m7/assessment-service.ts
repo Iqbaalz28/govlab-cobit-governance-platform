@@ -844,6 +844,8 @@ const EXPECTED_MODULE_BY_ENTITY: Readonly<Record<string, string>> = {
   change_request: "M5",
   policy: "M6",
   document_version: "M6",
+  kpi_calculation: "M8",
+  service_metric: "M8",
 };
 
 async function denyEvidenceAttachment(
@@ -877,6 +879,7 @@ async function resolveOperationalEvidenceSource(
   prisma: PrismaClient,
   ctx: AuthenticatedContext,
   orgUnitId: string,
+  assessmentDataClassification: DataClassification,
   sourceModule: string,
   sourceEntityType: string,
   sourceEntityId: string,
@@ -1221,6 +1224,84 @@ async function resolveOperationalEvidenceSource(
         checksumSnapshot: dv.contentChecksumSnapshot,
       };
     }
+    case "kpi_calculation": {
+      requirePermission(ctx, "m8.kpis.read");
+      const calc = await prisma.kpiCalculation.findUnique({
+        where: { id: sourceEntityId },
+        include: { kpi: { select: { kpiCode: true } } },
+      });
+      if (!calc || calc.orgUnitId !== orgUnitId) {
+        throw new AppError({
+          statusCode: 404,
+          code: "EVIDENCE_SOURCE_NOT_FOUND",
+          message: "Snapshot kalkulasi KPI M8 tidak ditemukan dalam unit asesmen.",
+        });
+      }
+      if (calc.dataClassification !== assessmentDataClassification) {
+        await recordAuditEvent(prisma, {
+          actorId: ctx.userId,
+          actorRoleContext: ctx.roleCodes.join(","),
+          action: "ASSESSMENT_EVIDENCE_ATTACH_DENIED",
+          entityType: sourceEntityType,
+          entityId: sourceEntityId,
+          orgUnitId,
+          correlationId,
+          metadata: {
+            reason: `data_classification_mismatch_${calc.dataClassification}_vs_${assessmentDataClassification}`,
+          },
+          dataClassification: assessmentDataClassification,
+        });
+        throw new AppError({
+          statusCode: 422,
+          code: "DATA_CLASSIFICATION_MISMATCH",
+          message: `Klasifikasi data snapshot KPI (${calc.dataClassification}) tidak sesuai dengan klasifikasi asesmen (${assessmentDataClassification}).`,
+        });
+      }
+      // Record-based immutable DB snapshot (NO physical file -> evidenceRecordId & checksumSnapshot remain null)
+      return {
+        referenceCode: calc.calculationCode,
+        evidenceRecordId: null,
+        checksumSnapshot: null,
+      };
+    }
+    case "service_metric": {
+      requirePermission(ctx, "m8.metrics.read");
+      const metric = await prisma.serviceMetric.findUnique({
+        where: { id: sourceEntityId },
+      });
+      if (!metric || metric.orgUnitId !== orgUnitId) {
+        throw new AppError({
+          statusCode: 404,
+          code: "EVIDENCE_SOURCE_NOT_FOUND",
+          message: "Snapshot metrik layanan M8 tidak ditemukan dalam unit asesmen.",
+        });
+      }
+      if (metric.dataClassification !== assessmentDataClassification) {
+        await recordAuditEvent(prisma, {
+          actorId: ctx.userId,
+          actorRoleContext: ctx.roleCodes.join(","),
+          action: "ASSESSMENT_EVIDENCE_ATTACH_DENIED",
+          entityType: sourceEntityType,
+          entityId: sourceEntityId,
+          orgUnitId,
+          correlationId,
+          metadata: {
+            reason: `data_classification_mismatch_${metric.dataClassification}_vs_${assessmentDataClassification}`,
+          },
+          dataClassification: assessmentDataClassification,
+        });
+        throw new AppError({
+          statusCode: 422,
+          code: "DATA_CLASSIFICATION_MISMATCH",
+          message: `Klasifikasi data snapshot metrik layanan (${metric.dataClassification}) tidak sesuai dengan klasifikasi asesmen (${assessmentDataClassification}).`,
+        });
+      }
+      return {
+        referenceCode: metric.metricCode,
+        evidenceRecordId: null,
+        checksumSnapshot: null,
+      };
+    }
     default:
       throw new AppError({
         statusCode: 422,
@@ -1293,6 +1374,7 @@ export async function attachAssessmentEvidence(
     prisma,
     ctx,
     assessment.orgUnitId,
+    assessment.dataClassification,
     input.sourceModule,
     input.sourceEntityType,
     input.sourceEntityId,

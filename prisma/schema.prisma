@@ -277,6 +277,87 @@ enum AssessmentGapStatus {
   @@map("assessment_gap_status_enum")
 }
 
+enum KpiCategory {
+  SLA_COMPLIANCE
+  RESPONSE_TIME
+  RESOLUTION_TIME
+  VOLUME_BACKLOG
+  RELIABILITY
+  SERVICE_FULFILLMENT
+
+  @@map("kpi_category_enum")
+}
+
+enum KpiFormulaKey {
+  INCIDENT_FIRST_RESPONSE_TIME_AVG
+  INCIDENT_RESOLUTION_TIME_AVG
+  INCIDENT_RESOLUTION_TIME_MEDIAN
+  INCIDENT_SLA_COMPLIANCE_RATE
+  INCIDENT_SLA_BREACH_RATE
+  INCIDENT_VOLUME
+  SERVICE_REQUEST_FULFILLMENT_TIME_AVG
+  SERVICE_REQUEST_SLA_COMPLIANCE_RATE
+  OPEN_INCIDENT_BACKLOG
+  OVERDUE_INCIDENT_COUNT
+  INCIDENT_REOPEN_RATE
+
+  @@map("kpi_formula_key_enum")
+}
+
+enum KpiAggregationMethod {
+  RATIO_PCT
+  AVERAGE
+  MEDIAN
+  COUNT
+
+  @@map("kpi_aggregation_method_enum")
+}
+
+enum KpiPeriodType {
+  DAILY
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  SEMESTER
+  ANNUAL
+  CUSTOM
+
+  @@map("kpi_period_type_enum")
+}
+
+enum KpiTargetDirection {
+  HIGHER_IS_BETTER
+  LOWER_IS_BETTER
+
+  @@map("kpi_target_direction_enum")
+}
+
+enum KpiAchievementStatus {
+  MET
+  BELOW_TARGET
+  AT_WARNING
+  CRITICAL
+  NO_TARGET
+  NOT_CALCULABLE
+
+  @@map("kpi_achievement_status_enum")
+}
+
+enum MetricDataQualityStatus {
+  VALID
+  INSUFFICIENT_DATA
+  SIMULATED
+
+  @@map("metric_data_quality_status_enum")
+}
+
+enum KpiCalculationStatus {
+  CALCULATED
+  NOT_CALCULABLE
+
+  @@map("kpi_calculation_status_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -307,8 +388,12 @@ model Organization {
   documents           Document[]
   organizationalGoals OrganizationalGoal[]
   governanceMappings  GovernanceMapping[]
-  assessmentCriteria  AssessmentCriterion[]
-  assessmentRecords   AssessmentRecord[]
+  assessmentCriteria    AssessmentCriterion[]
+  assessmentRecords     AssessmentRecord[]
+  serviceMetrics        ServiceMetric[]
+  performanceIndicators PerformanceIndicator[]
+  kpiCalculations       KpiCalculation[]
+  notifications         Notification[]
 
   @@index([code])
   @@map("organizations")
@@ -343,8 +428,12 @@ model OrganizationalUnit {
   policies            Policy[]
   documents           Document[]
   organizationalGoals OrganizationalGoal[]
-  assessmentCriteria  AssessmentCriterion[]
-  assessmentRecords   AssessmentRecord[]
+  assessmentCriteria    AssessmentCriterion[]
+  assessmentRecords     AssessmentRecord[]
+  serviceMetrics        ServiceMetric[]
+  performanceIndicators PerformanceIndicator[]
+  kpiCalculations       KpiCalculation[]
+  notifications         Notification[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -433,7 +522,14 @@ model User {
   identifiedGaps           AssessmentGap[]         @relation("AssessmentGapIdentifier")
   ownedRecommendations     AssessmentRecommendation[] @relation("AssessmentRecOwner")
   createdRecommendations   AssessmentRecommendation[] @relation("AssessmentRecCreator")
-  assessmentHistoryEntries AssessmentHistory[]     @relation("AssessmentHistoryActor")
+  assessmentHistoryEntries AssessmentHistory[]        @relation("AssessmentHistoryActor")
+  createdSlaOverrides      SlaCalendarOverride[]      @relation("SlaOverrideCreator")
+  computedServiceMetrics   ServiceMetric[]            @relation("ServiceMetricComputer")
+  ownedKpis                PerformanceIndicator[]     @relation("KpiOwner")
+  createdKpis              PerformanceIndicator[]     @relation("KpiCreator")
+  computedKpiCalculations  KpiCalculation[]           @relation("KpiCalculationComputer")
+  linkedGovMappingKpis     GovernanceMappingKpi[]     @relation("GovMappingKpiLinker")
+  notifications            Notification[]             @relation("NotificationRecipient")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -679,9 +775,10 @@ model FrameworkReference {
   frameworkObjective FrameworkObjective?  @relation(fields: [frameworkObjectiveId], references: [id], onDelete: Restrict)
   frameworkPractice  FrameworkPractice?   @relation(fields: [frameworkPracticeId], references: [id], onDelete: Restrict)
   verifiedBy         User?                @relation("ReferenceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
-  governanceMappings GovernanceMapping[]
-  criteria           AssessmentCriterion[]
-  controlReviews     ControlReview[]
+  governanceMappings    GovernanceMapping[]
+  criteria              AssessmentCriterion[]
+  controlReviews        ControlReview[]
+  performanceIndicators PerformanceIndicator[]
 
   @@unique([frameworkVersionId, referenceCode])
   @@index([frameworkVersionId, verificationStatus])
@@ -824,9 +921,10 @@ model ServiceCalendar {
   updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  services       Service[]
-  slaDefinitions SlaDefinition[]
+  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  services            Service[]
+  slaDefinitions      SlaDefinition[]
+  slaCalendarOverrides SlaCalendarOverride[]
 
   @@unique([organizationId, name])
   @@index([organizationId, isActive])
@@ -859,6 +957,7 @@ model Service {
   updatedBy       User?              @relation("ServiceUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
   defaultCalendar ServiceCalendar    @relation(fields: [defaultCalendarId], references: [id], onDelete: Restrict)
   slaDefinitions  SlaDefinition[]
+  serviceMetrics  ServiceMetric[]
   incidents       Incident[]
   serviceRequests ServiceRequest[]
   risks           Risk[]
@@ -876,9 +975,11 @@ model SlaDefinition {
   calendarId              String        @map("calendar_id") @db.Uuid
   slaCode                 String        @map("sla_code") @db.VarChar(40)
   name                    String        @db.VarChar(120)
+  description             String?       @db.Text
   priority                PriorityLevel
   responseTargetMinutes   Int           @map("response_target_minutes")
   resolutionTargetMinutes Int           @map("resolution_target_minutes")
+  atRiskThresholdPct      Int?          @map("at_risk_threshold_pct")
   validFrom               DateTime?     @map("valid_from") @db.Date
   validUntil              DateTime?     @map("valid_until") @db.Date
   isActive                Boolean       @default(true) @map("is_active")
@@ -886,10 +987,11 @@ model SlaDefinition {
   createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  service         Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  calendar        ServiceCalendar  @relation(fields: [calendarId], references: [id], onDelete: Restrict)
-  incidents       Incident[]
-  serviceRequests ServiceRequest[]
+  service           Service               @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  calendar          ServiceCalendar       @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  calendarOverrides SlaCalendarOverride[]
+  incidents         Incident[]
+  serviceRequests   ServiceRequest[]
 
   @@unique([serviceId, priority])
   @@index([serviceId, calendarId])
@@ -958,6 +1060,7 @@ model Incident {
   @@index([requesterId, status])
   @@index([assignedToId, status])
   @@index([organizationId, dataClassification])
+  @@index([serviceId, openedAt, dataClassification])
   @@map("incidents")
 }
 
@@ -1009,6 +1112,7 @@ model ServiceRequest {
   @@index([requesterId, status])
   @@index([assignedToId, status])
   @@index([organizationId, dataClassification])
+  @@index([serviceId, openedAt, dataClassification])
   @@map("service_requests")
 }
 
@@ -1605,6 +1709,7 @@ model GovernanceMapping {
   createdBy          User               @relation("GovMappingCreator", fields: [createdById], references: [id], onDelete: Restrict)
   updatedBy          User?              @relation("GovMappingUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
   controlReviews     ControlReview[]
+  kpiLinks           GovernanceMappingKpi[]
 
   @@index([orgGoalId, frameworkReferenceId, mappingStatus])
   @@index([organizationId, dataClassification])
@@ -1828,4 +1933,207 @@ model AssessmentHistory {
 
   @@index([assessmentId, createdAt(sort: Asc)])
   @@map("assessment_history")
+}
+
+// ============================================================================
+// 12. M8 — Performance & SLA Monitoring (Sprint 8)
+// ============================================================================
+
+model SlaCalendarOverride {
+  id                String    @id @default(uuid()) @db.Uuid
+  slaDefinitionId   String    @map("sla_definition_id") @db.Uuid
+  serviceCalendarId String    @map("service_calendar_id") @db.Uuid
+  effectiveFrom     DateTime  @map("effective_from") @db.Date
+  effectiveUntil    DateTime? @map("effective_until") @db.Date
+  reason            String    @db.VarChar(250)
+  isActive          Boolean   @default(true) @map("is_active")
+  createdById       String    @map("created_by") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  slaDefinition   SlaDefinition   @relation(fields: [slaDefinitionId], references: [id], onDelete: Restrict)
+  serviceCalendar ServiceCalendar @relation(fields: [serviceCalendarId], references: [id], onDelete: Restrict)
+  createdBy       User            @relation("SlaOverrideCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([slaDefinitionId, effectiveFrom])
+  @@index([slaDefinitionId, effectiveFrom])
+  @@index([serviceCalendarId])
+  @@map("sla_calendars")
+}
+
+model ServiceMetric {
+  id                        String                  @id @default(uuid()) @db.Uuid
+  metricCode                String                  @unique @map("metric_code") @db.VarChar(32)
+  organizationId            String                  @map("organization_id") @db.Uuid
+  orgUnitId                 String                  @map("org_unit_id") @db.Uuid
+  serviceId                 String                  @map("service_id") @db.Uuid
+  periodStart               DateTime                @map("period_start") @db.Timestamptz(6)
+  periodEnd                 DateTime                @map("period_end") @db.Timestamptz(6)
+  referenceTimestamp        DateTime                @map("reference_timestamp") @db.Timestamptz(6)
+  formulaVersion            String                  @default("M8-SLA-v1.0") @map("formula_version") @db.VarChar(32)
+  totalIncidents            Int                     @default(0) @map("total_incidents")
+  resolvedIncidents         Int                     @default(0) @map("resolved_incidents")
+  incidentSlaEligible       Int                     @default(0) @map("incident_sla_eligible")
+  incidentSlaMet            Int                     @default(0) @map("incident_sla_met")
+  incidentSlaBreached       Int                     @default(0) @map("incident_sla_breached")
+  incidentSlaCompliancePct  Decimal?                @map("incident_sla_compliance_pct") @db.Decimal(7, 2)
+  totalRequests             Int                     @default(0) @map("total_requests")
+  resolvedRequests          Int                     @default(0) @map("resolved_requests")
+  requestSlaEligible        Int                     @default(0) @map("request_sla_eligible")
+  requestSlaMet             Int                     @default(0) @map("request_sla_met")
+  requestSlaBreached        Int                     @default(0) @map("request_sla_breached")
+  requestSlaCompliancePct   Decimal?                @map("request_sla_compliance_pct") @db.Decimal(7, 2)
+  avgFirstResponseMinutes   Decimal?                @map("avg_first_response_minutes") @db.Decimal(12, 2)
+  avgResolutionMinutes      Decimal?                @map("avg_resolution_minutes") @db.Decimal(12, 2)
+  medianResolutionMinutes   Decimal?                @map("median_resolution_minutes") @db.Decimal(12, 2)
+  openIncidentBacklog       Int                     @default(0) @map("open_incident_backlog")
+  overdueIncidentCount      Int                     @default(0) @map("overdue_incident_count")
+  reopenCount               Int                     @default(0) @map("reopen_count")
+  reopenRatePct             Decimal?                @map("reopen_rate_pct") @db.Decimal(7, 2)
+  excludedRecordCount       Int                     @default(0) @map("excluded_record_count")
+  dataQualityStatus         MetricDataQualityStatus @map("data_quality_status")
+  supersedesMetricId        String?                 @map("supersedes_metric_id") @db.Uuid
+  metadataJson              Json                    @default("{}") @map("metadata_json") @db.JsonB
+  dataClassification        DataClassification      @default(SYNTHETIC_DEMO) @map("data_classification")
+  computedById              String?                 @map("computed_by") @db.Uuid
+  computedAt                DateTime                @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit          OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  service          Service            @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  computedBy       User?              @relation("ServiceMetricComputer", fields: [computedById], references: [id], onDelete: Restrict)
+  supersedesMetric ServiceMetric?     @relation("ServiceMetricLineage", fields: [supersedesMetricId], references: [id], onDelete: Restrict)
+  supersededBy     ServiceMetric[]    @relation("ServiceMetricLineage")
+
+  @@index([serviceId, periodStart(sort: Desc), dataClassification])
+  @@index([orgUnitId, computedAt(sort: Desc), dataClassification])
+  @@map("service_metrics")
+}
+
+model PerformanceIndicator {
+  id                   String               @id @default(uuid()) @db.Uuid
+  organizationId       String               @map("organization_id") @db.Uuid
+  orgUnitId            String               @map("org_unit_id") @db.Uuid
+  kpiCode              String               @map("kpi_code") @db.VarChar(32)
+  version              Int                  @default(1)
+  name                 String               @db.VarChar(150)
+  description          String               @db.Text
+  category             KpiCategory
+  formulaKey           KpiFormulaKey        @map("formula_key")
+  formulaText          String               @map("formula_text") @db.Text
+  formulaVersion       String               @default("M8-KPI-v1.0") @map("formula_version") @db.VarChar(32)
+  numeratorSource      String               @map("numerator_source") @db.VarChar(200)
+  denominatorSource    String?              @map("denominator_source") @db.VarChar(200)
+  aggregationMethod    KpiAggregationMethod @map("aggregation_method")
+  unit                 String               @db.VarChar(30)
+  periodType           KpiPeriodType        @map("period_type")
+  targetValue          Decimal?             @map("target_value") @db.Decimal(12, 2)
+  targetDirection      KpiTargetDirection   @default(HIGHER_IS_BETTER) @map("target_direction")
+  warningThreshold     Decimal?             @map("warning_threshold") @db.Decimal(12, 2)
+  criticalThreshold    Decimal?             @map("critical_threshold") @db.Decimal(12, 2)
+  effectiveFrom        DateTime?            @map("effective_from") @db.Date
+  effectiveUntil       DateTime?            @map("effective_until") @db.Date
+  ownerId              String               @map("owner_id") @db.Uuid
+  frameworkReferenceId String?              @map("framework_reference_id") @db.Uuid
+  isActive             Boolean              @default(false) @map("is_active")
+  dataClassification   DataClassification   @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById          String               @map("created_by") @db.Uuid
+  createdAt            DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization       Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit            OrganizationalUnit     @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  owner              User                   @relation("KpiOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy          User                   @relation("KpiCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  frameworkReference FrameworkReference?    @relation(fields: [frameworkReferenceId], references: [id], onDelete: Restrict)
+  calculations       KpiCalculation[]
+  governanceMappings GovernanceMappingKpi[]
+
+  @@unique([orgUnitId, kpiCode, version])
+  @@index([orgUnitId, isActive])
+  @@index([organizationId, category, isActive])
+  @@map("performance_indicators")
+}
+
+model KpiCalculation {
+  id                       String                  @id @default(uuid()) @db.Uuid
+  calculationCode          String                  @unique @map("calculation_code") @db.VarChar(32)
+  organizationId           String                  @map("organization_id") @db.Uuid
+  orgUnitId                String                  @map("org_unit_id") @db.Uuid
+  kpiId                    String                  @map("kpi_id") @db.Uuid
+  formulaKey               KpiFormulaKey           @map("formula_key")
+  formulaVersion           String                  @map("formula_version") @db.VarChar(32)
+  periodStart              DateTime                @map("period_start") @db.Timestamptz(6)
+  periodEnd                DateTime                @map("period_end") @db.Timestamptz(6)
+  referenceTimestamp       DateTime                @map("reference_timestamp") @db.Timestamptz(6)
+  sourceRecordCount        Int                     @default(0) @map("source_record_count")
+  eligibleRecordCount      Int                     @default(0) @map("eligible_record_count")
+  excludedRecordCount      Int                     @default(0) @map("excluded_record_count")
+  numeratorValue           Decimal?                @map("numerator_value") @db.Decimal(14, 4)
+  denominatorValue         Decimal?                @map("denominator_value") @db.Decimal(14, 4)
+  computedValue            Decimal?                @map("computed_value") @db.Decimal(14, 4)
+  unit                     String                  @db.VarChar(30)
+  targetSnapshot           Decimal?                @map("target_snapshot") @db.Decimal(12, 2)
+  warningThresholdSnapshot Decimal?                @map("warning_threshold_snapshot") @db.Decimal(12, 2)
+  criticalThresholdSnapshot Decimal?               @map("critical_threshold_snapshot") @db.Decimal(12, 2)
+  achievementStatus        KpiAchievementStatus    @map("achievement_status")
+  dataQualityStatus        MetricDataQualityStatus @map("data_quality_status")
+  calculationStatus        KpiCalculationStatus    @map("calculation_status")
+  supersedesCalculationId  String?                 @map("supersedes_calculation_id") @db.Uuid
+  metadataJson             Json                    @default("{}") @map("metadata_json") @db.JsonB
+  dataClassification       DataClassification      @default(SYNTHETIC_DEMO) @map("data_classification")
+  computedById             String?                 @map("computed_by") @db.Uuid
+  computedAt               DateTime                @default(now()) @map("computed_at") @db.Timestamptz(6)
+
+  organization          Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit               OrganizationalUnit   @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  kpi                   PerformanceIndicator @relation(fields: [kpiId], references: [id], onDelete: Restrict)
+  computedBy            User?                @relation("KpiCalculationComputer", fields: [computedById], references: [id], onDelete: Restrict)
+  supersedesCalculation KpiCalculation?      @relation("KpiCalculationLineage", fields: [supersedesCalculationId], references: [id], onDelete: Restrict)
+  supersededBy          KpiCalculation[]     @relation("KpiCalculationLineage")
+
+  @@index([kpiId, periodEnd(sort: Desc), dataClassification])
+  @@index([orgUnitId, computedAt(sort: Desc), dataClassification])
+  @@map("kpi_calculations")
+}
+
+model GovernanceMappingKpi {
+  id                  String   @id @default(uuid()) @db.Uuid
+  governanceMappingId String   @map("governance_mapping_id") @db.Uuid
+  kpiId               String   @map("kpi_id") @db.Uuid
+  notes               String?  @db.VarChar(250)
+  linkedById          String   @map("linked_by") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  governanceMapping GovernanceMapping    @relation(fields: [governanceMappingId], references: [id], onDelete: Restrict)
+  kpi               PerformanceIndicator @relation(fields: [kpiId], references: [id], onDelete: Restrict)
+  linkedBy          User                 @relation("GovMappingKpiLinker", fields: [linkedById], references: [id], onDelete: Restrict)
+
+  @@unique([governanceMappingId, kpiId])
+  @@index([kpiId])
+  @@map("governance_mapping_kpis")
+}
+
+model Notification {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String?            @map("org_unit_id") @db.Uuid
+  userId             String             @map("user_id") @db.Uuid
+  type               String             @db.VarChar(50)
+  title              String             @db.VarChar(160)
+  message            String             @db.Text
+  entityType         String?            @map("entity_type") @db.VarChar(40)
+  entityId           String?            @map("entity_id") @db.Uuid
+  dedupKey           String?            @map("dedup_key") @db.VarChar(160)
+  readAt             DateTime?          @map("read_at") @db.Timestamptz(6)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit      OrganizationalUnit? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  user         User                @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, dedupKey])
+  @@index([userId, readAt, createdAt(sort: Desc)])
+  @@map("notifications")
 }

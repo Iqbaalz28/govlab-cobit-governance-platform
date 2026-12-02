@@ -15,9 +15,11 @@ import { assertSameOriginRequest } from "@/server/domain/security/csrf";
 const updateSlaSchema = z
   .object({
     name: z.string().trim().min(2).max(120).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
     calendarId: z.string().uuid().optional(),
     responseTargetMinutes: z.number().int().positive().optional(),
     resolutionTargetMinutes: z.number().int().positive().optional(),
+    atRiskThresholdPct: z.number().int().min(1).max(99).nullable().optional(),
     validFrom: z.string().date().nullable().optional(),
     validUntil: z.string().date().nullable().optional(),
     isActive: z.boolean().optional(),

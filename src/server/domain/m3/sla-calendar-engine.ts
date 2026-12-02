@@ -219,3 +219,132 @@ export function computeSlaResumeAdjustment(params: {
     ),
   };
 }
+
+export interface UtcInterval {
+  readonly start: Date;
+  readonly end: Date;
+}
+
+/**
+ * Computes exact active business minutes between `startUtc` and `endUtc`
+ * honoring the Service Calendar's timezone, operating windows, weekends,
+ * holidays, and exception overrides.
+ *
+ * Pure and deterministic: depends only on explicit inputs, never server clock.
+ */
+export function calculateBusinessMinutesBetween(
+  startUtc: Date,
+  endUtc: Date,
+  calendar: OperationalCalendarInput,
+): number {
+  if (calendar.workingHours.length === 0) {
+    throw new AppError({
+      statusCode: 422,
+      code: "EMPTY_WORKING_HOURS",
+      message: "Kalender layanan tidak memiliki jam operasional aktif.",
+    });
+  }
+
+  const startMs = startUtc.getTime();
+  const endMs = endUtc.getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return 0;
+  }
+
+  // Safety guard: cap span at 366 days to prevent runaway iteration
+  const maxEndMs = startMs + 366 * 24 * 60 * 60 * 1000;
+  const clampedEndMs = Math.min(endMs, maxEndMs);
+
+  let cursorMs = startMs;
+  let totalMinutes = 0;
+
+  while (cursorMs < clampedEndMs) {
+    const local = getLocalParts(new Date(cursorMs), calendar.timezone);
+    const windows = getOperatingWindowsForDate(
+      local.isoDate,
+      local.dayOfWeek,
+      calendar,
+    );
+
+    const activeWindow = windows.find(
+      (w) => local.minuteOfDay >= w.start && local.minuteOfDay < w.end,
+    );
+
+    if (activeWindow) {
+      const availableInWindowMs = (activeWindow.end - local.minuteOfDay) * 60_000;
+      const remainingSpanMs = clampedEndMs - cursorMs;
+      const consumeMs = Math.min(availableInWindowMs, remainingSpanMs);
+      totalMinutes += consumeMs / 60_000;
+      cursorMs += consumeMs;
+      continue;
+    }
+
+    const nextWindowToday = windows.find((w) => w.start > local.minuteOfDay);
+    if (nextWindowToday) {
+      const jumpMs = (nextWindowToday.start - local.minuteOfDay) * 60_000;
+      cursorMs = Math.min(clampedEndMs, cursorMs + jumpMs);
+      continue;
+    }
+
+    const jumpToNextDayMs = (1440 - local.minuteOfDay) * 60_000;
+    cursorMs = Math.min(clampedEndMs, cursorMs + jumpToNextDayMs);
+  }
+
+  return Math.round((totalMinutes + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Merges overlapping or adjacent UTC intervals so repeated pause/resume events
+ * can never produce double-counted pause duration.
+ */
+export function mergeUtcIntervals(
+  intervals: ReadonlyArray<UtcInterval>,
+): Array<UtcInterval> {
+  const valid = intervals
+    .filter((i) => i.end.getTime() > i.start.getTime())
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+
+  const merged: Array<{ start: Date; end: Date }> = [];
+  for (const current of valid) {
+    const prev = merged[merged.length - 1];
+    if (!prev || current.start.getTime() > prev.end.getTime()) {
+      merged.push({ start: current.start, end: current.end });
+    } else if (current.end.getTime() > prev.end.getTime()) {
+      prev.end = current.end;
+    }
+  }
+  return merged;
+}
+
+/**
+ * Computes total active business minutes elapsed across merged pause intervals,
+ * clamped within `[boundStart, boundEnd]` to prevent double counting.
+ */
+export function calculatePausedBusinessMinutes(params: {
+  readonly pauseIntervals: ReadonlyArray<UtcInterval>;
+  readonly boundStart: Date;
+  readonly boundEnd: Date;
+  readonly calendar: OperationalCalendarInput;
+}): number {
+  const boundStartMs = params.boundStart.getTime();
+  const boundEndMs = params.boundEnd.getTime();
+  if (boundEndMs <= boundStartMs || params.pauseIntervals.length === 0) {
+    return 0;
+  }
+
+  const clamped: UtcInterval[] = [];
+  for (const interval of params.pauseIntervals) {
+    const s = Math.max(boundStartMs, interval.start.getTime());
+    const e = Math.min(boundEndMs, interval.end.getTime());
+    if (e > s) {
+      clamped.push({ start: new Date(s), end: new Date(e) });
+    }
+  }
+
+  const merged = mergeUtcIntervals(clamped);
+  let total = 0;
+  for (const iv of merged) {
+    total += calculateBusinessMinutesBetween(iv.start, iv.end, params.calendar);
+  }
+  return Math.round((total + Number.EPSILON) * 100) / 100;
+}

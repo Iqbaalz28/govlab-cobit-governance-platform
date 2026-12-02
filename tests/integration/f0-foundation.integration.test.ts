@@ -95,6 +95,12 @@ async function resetTestDatabase(): Promise<void> {
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      notifications,
+      governance_mapping_kpis,
+      kpi_calculations,
+      performance_indicators,
+      service_metrics,
+      sla_calendars,
       assessment_history,
       assessment_recommendations,
       assessment_gaps,
@@ -220,7 +226,7 @@ describe("Sprint 1 F0 Foundation — Real PostgreSQL Integration & Security Suit
       ]);
 
     expect(roleCount).toBe(6);
-    expect(permCount).toBe(96);
+    expect(permCount).toBe(104);
     expect(rpCount).toBeGreaterThanOrEqual(120);
     expect(fvCount).toBe(2);
     expect(frCount).toBe(1);

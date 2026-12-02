@@ -18,9 +18,11 @@ const createSlaSchema = z
     calendarId: z.string().uuid(),
     slaCode: z.string().trim().min(2).max(40),
     name: z.string().trim().min(2).max(120),
+    description: z.string().trim().max(2000).nullable().optional(),
     priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]),
     responseTargetMinutes: z.number().int().positive(),
     resolutionTargetMinutes: z.number().int().positive(),
+    atRiskThresholdPct: z.number().int().min(1).max(99).nullable().optional(),
     validFrom: z.string().date().nullable().optional(),
     validUntil: z.string().date().nullable().optional(),
   })

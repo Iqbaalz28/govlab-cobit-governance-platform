@@ -96,6 +96,12 @@ async function resetTestDb(): Promise<void> {
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      notifications,
+      governance_mapping_kpis,
+      kpi_calculations,
+      performance_indicators,
+      service_metrics,
+      sla_calendars,
       assessment_history,
       assessment_recommendations,
       assessment_gaps,
@@ -220,7 +226,7 @@ describe("Sprint 2 M2 IT Asset & Service Management — Real PostgreSQL Integrat
       prisma.serviceCalendar.count(),
       prisma.asset.count(),
     ]);
-    expect(permCount).toBe(96);
+    expect(permCount).toBe(104);
     expect(catCount).toBe(4);
     expect(calCount).toBe(1);
     expect(assetCount).toBe(0);

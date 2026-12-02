@@ -195,6 +195,16 @@ export const PERMISSION_CATALOG: ReadonlyArray<PermissionDefinition> = [
   { code: "m7.recommendations.create", module: "M7", resource: "recommendations", action: "create", description: "Menyusun rekomendasi perbaikan berbasis bukti pada asesmen" },
   { code: "m7.reports.export", module: "M7", resource: "reports", action: "export", description: "Menghasilkan dan mengekspor laporan asesmen terstruktur sesuai scope" },
 
+  // M8 — Performance & SLA Monitoring (Sprint 8 — design/05_RBAC_AND_SOD_DESIGN.md)
+  { code: "m8.sla.read", module: "M8", resource: "sla", action: "read", description: "Membaca status pemantauan SLA tiket, breach, dan kalender override SLA" },
+  { code: "m8.sla.manage", module: "M8", resource: "sla", action: "manage", description: "Mengelola kalender override SLA dan konfigurasi ambang monitoring SLA" },
+  { code: "m8.metrics.read", module: "M8", resource: "metrics", action: "read", description: "Membaca ringkasan metrik layanan, dashboard performa, dan tren antarperiode" },
+  { code: "m8.metrics.compute", module: "M8", resource: "metrics", action: "create", description: "Menjalankan perhitungan snapshot metrik layanan deterministik" },
+  { code: "m8.kpis.read", module: "M8", resource: "kpis", action: "read", description: "Membaca katalog KPI, definisi formula, target, dan histori kalkulasi KPI" },
+  { code: "m8.kpis.manage", module: "M8", resource: "kpis", action: "manage", description: "Membuat, memperbarui, mengaktifkan KPI, dan menautkannya ke governance mapping" },
+  { code: "m8.kpis.calculate", module: "M8", resource: "kpis", action: "create", description: "Menjalankan kalkulasi dan rekalkulasi KPI deterministik" },
+  { code: "m8.reports.export", module: "M8", resource: "reports", action: "export", description: "Mengekspor laporan performa dan SLA terotorisasi dalam format CSV/JSON" },
+
   // Foundational capability permissions reserved for Sprint 9 module (design/05_RBAC_AND_SOD_DESIGN.md)
   { code: "m9.finding.create", module: "M9", resource: "finding", action: "create", description: "Mencatat temuan audit internal" },
   { code: "m9.action.verify", module: "M9", resource: "action", action: "verify", description: "Memverifikasi penutupan tindakan korektif (tunduk pada SOD-02)" },
@@ -247,7 +257,11 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m7.assessments.read",
     "m7.criteria.read",
     "m7.reports.export",
-    // Intentionally NO m4.risks.accept, m5.change.approve, m6.policy.approve, m6.documents.publish, m7.assessment.execute/review/finalize, m9.action.verify (SOD-04)
+    "m8.sla.read",
+    "m8.metrics.read",
+    "m8.kpis.read",
+    "m8.reports.export",
+    // Intentionally NO m4.risks.accept, m5.change.approve, m6.policy.approve, m6.documents.publish, m7.assessment.execute/review/finalize, m8.kpis.manage/calculate, m9.action.verify (SOD-04)
   ],
   GOVERNANCE_MANAGER: [
     "f0.users.read",
@@ -318,6 +332,14 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m7.gaps.create",
     "m7.recommendations.create",
     "m7.reports.export",
+    "m8.sla.read",
+    "m8.sla.manage",
+    "m8.metrics.read",
+    "m8.metrics.compute",
+    "m8.kpis.read",
+    "m8.kpis.manage",
+    "m8.kpis.calculate",
+    "m8.reports.export",
   ],
   LAB_HEAD: [
     "f0.users.read",
@@ -396,6 +418,14 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m7.gaps.create",
     "m7.recommendations.create",
     "m7.reports.export",
+    "m8.sla.read",
+    "m8.sla.manage",
+    "m8.metrics.read",
+    "m8.metrics.compute",
+    "m8.kpis.read",
+    "m8.kpis.manage",
+    "m8.kpis.calculate",
+    "m8.reports.export",
   ],
   TECHNICIAN: [
     "f0.org.read",
@@ -433,6 +463,9 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m7.assessments.read",
     "m7.criteria.read",
     "m7.evidence.attach",
+    "m8.sla.read",
+    "m8.metrics.read",
+    "m8.kpis.read",
   ],
   REQUESTER: [
     "f0.org.read",
@@ -479,6 +512,10 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m7.assessments.read",
     "m7.criteria.read",
     "m7.reports.export",
+    "m8.sla.read",
+    "m8.metrics.read",
+    "m8.kpis.read",
+    "m8.reports.export",
     "m9.finding.create",
     "m9.action.verify",
   ],

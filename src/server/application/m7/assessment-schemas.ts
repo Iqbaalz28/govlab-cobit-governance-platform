@@ -175,7 +175,7 @@ export const addScopeCriterionBodySchema = z
 
 export const attachEvidenceBodySchema = z
   .object({
-    sourceModule: z.enum(["F0", "M2", "M3", "M4", "M5", "M6"]),
+    sourceModule: z.enum(["F0", "M2", "M3", "M4", "M5", "M6", "M8"]),
     sourceEntityType: z.enum([
       "evidence_record",
       "asset",
@@ -189,6 +189,8 @@ export const attachEvidenceBodySchema = z
       "change_request",
       "policy",
       "document_version",
+      "kpi_calculation",
+      "service_metric",
     ]),
     sourceEntityId: z.string().uuid(),
     relationNotes: z.string().trim().max(250).nullable().optional(),

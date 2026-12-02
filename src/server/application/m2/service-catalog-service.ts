@@ -900,9 +900,11 @@ export async function createSlaDefinition(
     readonly calendarId: string;
     readonly slaCode: string;
     readonly name: string;
+    readonly description?: string | null;
     readonly priority: PriorityLevel;
     readonly responseTargetMinutes: number;
     readonly resolutionTargetMinutes: number;
+    readonly atRiskThresholdPct?: number | null;
     readonly validFrom?: string | null;
     readonly validUntil?: string | null;
     readonly correlationId: string;
@@ -976,9 +978,11 @@ export async function createSlaDefinition(
         calendarId: calendar.id,
         slaCode,
         name: input.name.trim(),
+        description: input.description?.trim() || null,
         priority: input.priority,
         responseTargetMinutes: input.responseTargetMinutes,
         resolutionTargetMinutes: input.resolutionTargetMinutes,
+        atRiskThresholdPct: input.atRiskThresholdPct ?? null,
         validFrom,
         validUntil,
         isActive: true,
@@ -1017,9 +1021,11 @@ export async function updateSlaDefinition(
   input: {
     readonly slaId: string;
     readonly name?: string;
+    readonly description?: string | null;
     readonly calendarId?: string;
     readonly responseTargetMinutes?: number;
     readonly resolutionTargetMinutes?: number;
+    readonly atRiskThresholdPct?: number | null;
     readonly validFrom?: string | null;
     readonly validUntil?: string | null;
     readonly isActive?: boolean;
@@ -1123,11 +1129,17 @@ export async function updateSlaDefinition(
       where: { id: existing.id },
       data: {
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description?.trim() || null }
+          : {}),
         ...(input.calendarId !== undefined
           ? { calendarId: input.calendarId }
           : {}),
         responseTargetMinutes: nextResp,
         resolutionTargetMinutes: nextRes,
+        ...(input.atRiskThresholdPct !== undefined
+          ? { atRiskThresholdPct: input.atRiskThresholdPct }
+          : {}),
         validFrom: nextFrom,
         validUntil: nextUntil,
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
