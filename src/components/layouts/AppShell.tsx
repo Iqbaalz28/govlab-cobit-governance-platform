@@ -19,6 +19,8 @@ import {
   Server,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
+  Tag,
   UserCircle,
   Users,
   Wrench,
@@ -54,6 +56,12 @@ const M2_NAV_ITEMS = [
   { href: "/maintenance", label: "Pemeliharaan aset", permission: "m2.maintenance.read", icon: Wrench },
   { href: "/services", label: "Katalog layanan", permission: "m2.services.read", icon: Server },
   { href: "/service-calendars", label: "Kalender dan SLA", permission: "m2.calendars.read", icon: CalendarClock },
+] as const;
+
+const M4_NAV_ITEMS = [
+  { href: "/risks", label: "Register risiko", permission: "m4.risks.read", icon: ShieldAlert },
+  { href: "/risk-categories", label: "Kategori risiko", permission: "m4.risk_categories.read", icon: Tag },
+  { href: "/risk-methods", label: "Metode penilaian", permission: "m4.rating_methods.read", icon: SlidersHorizontal },
 ] as const;
 
 const F0_NAV_ITEMS = [
@@ -217,6 +225,44 @@ export function AppShell({
               },
             )}
           </nav>
+
+          {M4_NAV_ITEMS.some((item) => permSet.has(item.permission)) ? (
+            <>
+              <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
+                Risiko TI M4
+              </p>
+              <nav aria-label="Navigasi manajemen risiko M4" className="space-y-1">
+                {M4_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(
+                  (item) => {
+                    const Icon = item.icon;
+                    const isActive =
+                      pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ${
+                          isActive
+                            ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-sm)]"
+                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                          <Icon
+                            aria-hidden="true"
+                            className="h-4 w-4 text-[var(--text-muted)]"
+                            strokeWidth={1.5}
+                          />
+                        </span>
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  },
+                )}
+              </nav>
+            </>
+          ) : null}
 
           <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
             Fondasi F0

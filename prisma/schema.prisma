@@ -1,7 +1,7 @@
-// GOVLAB — Prisma Schema (Sprint 1 F0 + Sprint 2 M2 + Sprint 3 M3)
+// GOVLAB — Prisma Schema (Sprint 1 F0 + Sprint 2 M2 + Sprint 3 M3 + Sprint 4 M4)
 // Source of Truth: design/04_DATABASE_DESIGN.md & design/15_DATA_DICTIONARY_FINAL.md
-// Scope: F0 + M2 + M3 (Incident & Service Request Management).
-// Business entities for M4-M9 will be added incrementally in Sprint 4-9.
+// Scope: F0 + M2 + M3 + M4 (IT Risk Management).
+// Business entities for M5-M9 will be added incrementally in Sprint 5-9.
 
 generator client {
   provider = "prisma-client-js"
@@ -101,6 +101,45 @@ enum TicketStatus {
   @@map("ticket_status_enum")
 }
 
+enum RiskStatus {
+  IDENTIFIED
+  ASSESSED
+  TREATING
+  MONITORING
+  CLOSED
+  ACCEPTED
+
+  @@map("risk_status_enum")
+}
+
+enum RiskAssessmentStage {
+  INHERENT
+  RESIDUAL
+
+  @@map("risk_assessment_stage_enum")
+}
+
+enum RiskTreatmentOption {
+  MITIGATE
+  AVOID
+  TRANSFER
+  ACCEPT
+
+  @@map("risk_treatment_option_enum")
+}
+
+enum RiskTreatmentStatus {
+  PLANNED
+  IN_PROGRESS
+  IMPLEMENTED
+  MONITORING
+  COMPLETED
+  DEFERRED
+  ACCEPTED
+
+  @@map("risk_treatment_status_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -115,14 +154,17 @@ model Organization {
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  units            OrganizationalUnit[]
-  users            User[]
-  assetCategories  AssetCategory[]
-  assets           Asset[]
-  serviceCalendars ServiceCalendar[]
-  services         Service[]
-  incidents        Incident[]
-  serviceRequests  ServiceRequest[]
+  units             OrganizationalUnit[]
+  users             User[]
+  assetCategories   AssetCategory[]
+  assets            Asset[]
+  serviceCalendars  ServiceCalendar[]
+  services          Service[]
+  incidents         Incident[]
+  serviceRequests   ServiceRequest[]
+  riskCategories    RiskCategory[]
+  riskRatingMethods RiskRatingMethod[]
+  risks             Risk[]
 
   @@index([code])
   @@map("organizations")
@@ -152,6 +194,7 @@ model OrganizationalUnit {
   services           Service[]
   incidents          Incident[]
   serviceRequests    ServiceRequest[]
+  risks              Risk[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -199,6 +242,14 @@ model User {
   assignmentsMade          IncidentAssignment[]    @relation("TicketAssignmentActor")
   ticketComments           IncidentComment[]       @relation("TicketCommentAuthor")
   ticketStatusChanges      IncidentStatusHistory[] @relation("TicketStatusActor")
+  approvedRiskMethods      RiskRatingMethod[]      @relation("RiskMethodApprover")
+  createdRisks             Risk[]                  @relation("RiskCreator")
+  updatedRisks             Risk[]                  @relation("RiskUpdater")
+  riskOwnerships           RiskOwner[]             @relation("RiskOwnerUser")
+  assignedRiskOwners       RiskOwner[]             @relation("RiskOwnerAssigner")
+  riskAssessments          RiskAssessment[]        @relation("RiskAssessor")
+  ownedRiskTreatments      RiskTreatment[]         @relation("RiskTreatmentOwner")
+  createdRiskTreatments    RiskTreatment[]         @relation("RiskTreatmentCreator")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -347,6 +398,7 @@ model EvidenceRecord {
   versions           EvidenceVersion[]
   accessLogs         EvidenceAccessLog[]
   maintenanceRecords MaintenanceRecord[]
+  riskTreatments     RiskTreatment[]
 
   @@index([orgUnitId, entityType, entityId, sensitivityLevel, dataClassification])
   @@map("evidence_records")
@@ -497,6 +549,7 @@ model Asset {
   maintenanceRecords MaintenanceRecord[]
   incidents          Incident[]
   serviceRequests    ServiceRequest[]
+  risks              Risk[]
 
   @@unique([organizationId, assetTag])
   @@index([orgUnitId, status, categoryId, dataClassification])
@@ -607,6 +660,7 @@ model Service {
   slaDefinitions  SlaDefinition[]
   incidents       Incident[]
   serviceRequests ServiceRequest[]
+  risks           Risk[]
 
   @@unique([orgUnitId, code])
   @@index([orgUnitId, status])
@@ -695,6 +749,7 @@ model Incident {
   assignments   IncidentAssignment[]
   comments      IncidentComment[]
   statusHistory IncidentStatusHistory[]
+  risks         Risk[]
 
   @@index([orgUnitId, status, priority, openedAt(sort: Desc)])
   @@index([requesterId, status])
@@ -810,4 +865,176 @@ model IncidentStatusHistory {
   @@index([incidentId, changedAt(sort: Asc)])
   @@index([serviceRequestId, changedAt(sort: Asc)])
   @@map("incident_status_history")
+}
+
+// ============================================================================
+// 8. M4 — IT Risk Management (Sprint 4)
+// ============================================================================
+
+model RiskCategory {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  code           String    @db.VarChar(32)
+  name           String    @db.VarChar(100)
+  description    String?   @db.Text
+  isActive       Boolean   @default(true) @map("is_active")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  risks        Risk[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("risk_categories")
+}
+
+model RiskRatingMethod {
+  id                  String   @id @default(uuid()) @db.Uuid
+  organizationId      String   @map("organization_id") @db.Uuid
+  name                String   @db.VarChar(120)
+  version             String   @db.VarChar(20)
+  description         String?  @db.Text
+  likelihoodScaleJson Json     @map("likelihood_scale_json")
+  impactScaleJson     Json     @map("impact_scale_json")
+  matrixFormula       Json     @map("matrix_formula")
+  isActive            Boolean  @default(true) @map("is_active")
+  approvedById        String?  @map("approved_by") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  approvedBy   User?            @relation("RiskMethodApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  risks        Risk[]
+  assessments  RiskAssessment[]
+
+  @@unique([organizationId, name, version])
+  @@index([organizationId, isActive])
+  @@map("risk_rating_methods")
+}
+
+model Risk {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  riskCode           String             @map("risk_code") @db.VarChar(32)
+  categoryId         String             @map("category_id") @db.Uuid
+  ratingMethodId     String             @map("rating_method_id") @db.Uuid
+  relatedAssetId     String?            @map("related_asset_id") @db.Uuid
+  relatedServiceId   String?            @map("related_service_id") @db.Uuid
+  relatedIncidentId  String?            @map("related_incident_id") @db.Uuid
+  title              String             @db.VarChar(200)
+  cause              String             @db.Text
+  riskEvent          String             @map("risk_event") @db.Text
+  impactDescription  String             @map("impact_description") @db.Text
+  inherentLikelihood Int                @map("inherent_likelihood")
+  inherentImpact     Int                @map("inherent_impact")
+  inherentScore      Int                @map("inherent_score")
+  inherentLevel      PriorityLevel      @map("inherent_level")
+  residualLikelihood Int?               @map("residual_likelihood")
+  residualImpact     Int?               @map("residual_impact")
+  residualScore      Int?               @map("residual_score")
+  residualLevel      PriorityLevel?     @map("residual_level")
+  currentLevel       PriorityLevel      @map("current_level")
+  dueDate            DateTime?          @map("due_date") @db.Date
+  status             RiskStatus         @default(IDENTIFIED)
+  isGovernanceGap    Boolean            @default(false) @map("is_governance_gap")
+  version            Int                @default(1)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById        String             @map("created_by") @db.Uuid
+  updatedById        String?            @map("updated_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit         OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  category        RiskCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  ratingMethod    RiskRatingMethod   @relation(fields: [ratingMethodId], references: [id], onDelete: Restrict)
+  relatedAsset    Asset?             @relation(fields: [relatedAssetId], references: [id], onDelete: Restrict)
+  relatedService  Service?           @relation(fields: [relatedServiceId], references: [id], onDelete: Restrict)
+  relatedIncident Incident?          @relation(fields: [relatedIncidentId], references: [id], onDelete: Restrict)
+  createdBy       User               @relation("RiskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy       User?              @relation("RiskUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  owners          RiskOwner[]
+  assessments     RiskAssessment[]
+  treatments      RiskTreatment[]
+
+  @@unique([orgUnitId, riskCode])
+  @@index([orgUnitId, status, currentLevel])
+  @@index([organizationId, isGovernanceGap, dataClassification])
+  @@index([relatedAssetId])
+  @@index([relatedServiceId])
+  @@index([relatedIncidentId])
+  @@map("risks")
+}
+
+model RiskOwner {
+  id           String    @id @default(uuid()) @db.Uuid
+  riskId       String    @map("risk_id") @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  isPrimary    Boolean   @default(true) @map("is_primary")
+  assignedById String    @map("assigned_by") @db.Uuid
+  assignedAt   DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  unassignedAt DateTime? @map("unassigned_at") @db.Timestamptz(6)
+
+  risk       Risk @relation(fields: [riskId], references: [id], onDelete: Restrict)
+  user       User @relation("RiskOwnerUser", fields: [userId], references: [id], onDelete: Restrict)
+  assignedBy User @relation("RiskOwnerAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([riskId, unassignedAt])
+  @@index([userId, unassignedAt])
+  @@map("risk_owners")
+}
+
+model RiskAssessment {
+  id                    String              @id @default(uuid()) @db.Uuid
+  riskId                String              @map("risk_id") @db.Uuid
+  ratingMethodId        String              @map("rating_method_id") @db.Uuid
+  methodVersionSnapshot String              @map("method_version_snapshot") @db.VarChar(60)
+  assessmentStage       RiskAssessmentStage @map("assessment_stage")
+  likelihood            Int
+  impact                Int
+  score                 Int
+  ratingLevel           PriorityLevel       @map("rating_level")
+  rationale             String              @db.Text
+  assessorId            String              @map("assessor_id") @db.Uuid
+  assessedAt            DateTime            @default(now()) @map("assessed_at") @db.Timestamptz(6)
+  dataClassification    DataClassification  @default(SYNTHETIC_DEMO) @map("data_classification")
+
+  risk         Risk             @relation(fields: [riskId], references: [id], onDelete: Restrict)
+  ratingMethod RiskRatingMethod @relation(fields: [ratingMethodId], references: [id], onDelete: Restrict)
+  assessor     User             @relation("RiskAssessor", fields: [assessorId], references: [id], onDelete: Restrict)
+
+  @@index([riskId, assessedAt(sort: Desc)])
+  @@index([ratingMethodId])
+  @@map("risk_assessments")
+}
+
+model RiskTreatment {
+  id                  String              @id @default(uuid()) @db.Uuid
+  riskId              String              @map("risk_id") @db.Uuid
+  treatmentOption     RiskTreatmentOption @map("treatment_option")
+  actionPlan          String              @map("action_plan") @db.Text
+  ownerId             String              @map("owner_id") @db.Uuid
+  dueDate             DateTime            @map("due_date") @db.Date
+  status              RiskTreatmentStatus @default(PLANNED)
+  implementationNotes String?             @map("implementation_notes") @db.Text
+  evidenceId          String?             @map("evidence_id") @db.Uuid
+  completedAt         DateTime?           @map("completed_at") @db.Timestamptz(6)
+  version             Int                 @default(1)
+  dataClassification  DataClassification  @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById         String              @map("created_by") @db.Uuid
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  risk      Risk            @relation(fields: [riskId], references: [id], onDelete: Restrict)
+  owner     User            @relation("RiskTreatmentOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy User            @relation("RiskTreatmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  evidence  EvidenceRecord? @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+
+  @@index([riskId, status])
+  @@index([ownerId, status])
+  @@map("risk_treatments")
 }

@@ -136,11 +136,15 @@ export function assertAuditorIndependence(params: {
 }
 
 /**
- * SOD-04: Super Admin cannot approve governance workflows (change, policy, finding verification).
+ * SOD-04: Super Admin cannot approve governance workflows (change, policy, risk acceptance, finding verification).
  */
 export function assertAdminGovernanceSeparation(params: {
   readonly actorRoles: ReadonlyArray<CanonicalRoleCode>;
-  readonly action: "change.approve" | "policy.approve" | "action.verify";
+  readonly action:
+    | "change.approve"
+    | "policy.approve"
+    | "risk.accept"
+    | "action.verify";
 }): void {
   const isOnlySuperAdmin =
     params.actorRoles.includes("SUPER_ADMIN") &&

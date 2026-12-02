@@ -77,9 +77,18 @@ async function resetTestDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(
     `ALTER TABLE incident_status_history DISABLE TRIGGER trg_incident_status_history_append_only;`,
   );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE risk_assessments DISABLE TRIGGER trg_risk_assessments_append_only;`,
+  );
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      risk_treatments,
+      risk_assessments,
+      risk_owners,
+      risks,
+      risk_rating_methods,
+      risk_categories,
       incident_status_history,
       incident_comments,
       incident_assignments,
@@ -129,6 +138,9 @@ async function resetTestDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(
     `ALTER TABLE incident_status_history ENABLE TRIGGER trg_incident_status_history_append_only;`,
   );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE risk_assessments ENABLE TRIGGER trg_risk_assessments_append_only;`,
+  );
 }
 
 beforeAll(async () => {
@@ -164,7 +176,7 @@ describe("Sprint 1 F0 Foundation — Real PostgreSQL Integration & Security Suit
       ]);
 
     expect(roleCount).toBe(6);
-    expect(permCount).toBe(53);
+    expect(permCount).toBe(66);
     expect(rpCount).toBeGreaterThanOrEqual(120);
     expect(fvCount).toBe(2);
     expect(frCount).toBe(1);

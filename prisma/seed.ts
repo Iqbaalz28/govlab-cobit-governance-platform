@@ -225,6 +225,96 @@ export async function runF0Seed(prisma: PrismaClient): Promise<void> {
       isActive: true,
     },
   });
+
+  // 8. Seed M4 Minimal Master Reference Metadata (Idempotent, Zero Fabricated Risks)
+  // Documented baseline 5x5 matrix per design/02_FINAL_SRS.md BR-RULE-13
+  const baselineRiskCategories = [
+    {
+      code: "OPS",
+      name: "Risiko Operasional Laboratorium",
+      description: "Gangguan proses praktikum, prosedur operasional, dan kesiapan layanan harian lab.",
+    },
+    {
+      code: "SEC",
+      name: "Risiko Keamanan Informasi & Akses",
+      description: "Kontrol akses, kerahasiaan akun, konfigurasi keamanan, dan integritas data.",
+    },
+    {
+      code: "INF",
+      name: "Risiko Infrastruktur & Perangkat TI",
+      description: "Kegagalan perangkat keras, server, jaringan, UPS, dan kapasitas penyimpanan.",
+    },
+    {
+      code: "SRV",
+      name: "Risiko Ketersediaan Layanan TI",
+      description: "Risiko penurunan ketersediaan layanan katalog atau keterlambatan respons insiden.",
+    },
+    {
+      code: "CMP",
+      name: "Risiko Kepatuhan & Tata Kelola",
+      description: "Ketidakpatuhan terhadap SOP, kebijakan internal, dokumentasi, atau jejak audit.",
+    },
+  ] as const;
+
+  for (const rcat of baselineRiskCategories) {
+    await prisma.riskCategory.upsert({
+      where: { organizationId_code: { organizationId: org.id, code: rcat.code } },
+      update: {},
+      create: {
+        organizationId: org.id,
+        code: rcat.code,
+        name: rcat.name,
+        description: rcat.description,
+        isActive: true,
+      },
+    });
+  }
+
+  await prisma.riskRatingMethod.upsert({
+    where: {
+      organizationId_name_version: {
+        organizationId: org.id,
+        name: "Matriks Risiko 5x5 Standar GOVLAB",
+        version: "1.0",
+      },
+    },
+    update: {},
+    create: {
+      organizationId: org.id,
+      name: "Matriks Risiko 5x5 Standar GOVLAB",
+      version: "1.0",
+      description:
+        "Metode penilaian risiko 5x5 terdokumentasi sesuai SRS BR-RULE-13 (skor = likelihood x impact; 1-4 LOW, 5-9 MEDIUM, 10-15 HIGH, 16-25 CRITICAL).",
+      likelihoodScaleJson: [
+        { score: 1, label: "Sangat Jarang", description: "Hampir tidak pernah terjadi dalam 1 tahun akademik" },
+        { score: 2, label: "Jarang", description: "Kemungkinan kecil terjadi sekali per tahun" },
+        { score: 3, label: "Mungkin", description: "Dapat terjadi beberapa kali per semester" },
+        { score: 4, label: "Sering", description: "Terjadi secara berulang dalam siklus bulanan" },
+        { score: 5, label: "Hampir Pasti", description: "Sangat mungkin terjadi dalam operasi rutin mingguan" },
+      ],
+      impactScaleJson: [
+        { score: 1, label: "Sangat Rendah", description: "Dampak lokal minimal tanpa gangguan praktikum" },
+        { score: 2, label: "Rendah", description: "Gangguan minor pada sebagian kecil perangkat/pengguna" },
+        { score: 3, label: "Sedang", description: "Menghambat sebagian sesi layanan atau kelas praktikum" },
+        { score: 4, label: "Tinggi", description: "Menghentikan layanan utama unit laboratorium atau berdampak keamanan signifikan" },
+        { score: 5, label: "Sangat Tinggi", description: "Kegagalan kritis lintas layanan, kehilangan data penting, atau pelanggaran keamanan berat" },
+      ],
+      matrixFormula: {
+        operation: "MULTIPLY",
+        minLikelihood: 1,
+        maxLikelihood: 5,
+        minImpact: 1,
+        maxImpact: 5,
+        thresholds: [
+          { level: "LOW", minScore: 1, maxScore: 4 },
+          { level: "MEDIUM", minScore: 5, maxScore: 9 },
+          { level: "HIGH", minScore: 10, maxScore: 15 },
+          { level: "CRITICAL", minScore: 16, maxScore: 25 },
+        ],
+      },
+      isActive: true,
+    },
+  });
 }
 
 if (import.meta.main) {
