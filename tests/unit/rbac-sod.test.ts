@@ -33,7 +33,7 @@ describe("F0 Canonical RBAC Catalog (6 Roles & 28 Permissions)", () => {
   it("ensures every permission referenced in ROLE_PERMISSION_MATRIX exists in PERMISSION_CATALOG", () => {
     const knownPermissions = new Set(PERMISSION_CATALOG.map((p) => p.code));
     expect(knownPermissions.size).toBe(PERMISSION_CATALOG.length);
-    expect(PERMISSION_CATALOG).toHaveLength(66);
+    expect(PERMISSION_CATALOG).toHaveLength(74);
 
     for (const [role, perms] of Object.entries(ROLE_PERMISSION_MATRIX)) {
       for (const perm of perms) {
@@ -74,8 +74,13 @@ describe("F0 Canonical RBAC Catalog (6 Roles & 28 Permissions)", () => {
     expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m4.risks.create");
     expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m4.assessments.create");
     expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m4.treatments.manage");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).toContain("m5.change.read");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).toContain("m5.configuration.read");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m5.change.create");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m5.change.approve");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m5.change.implement");
 
-    // REQUESTER must NOT access admin/audit/roles/dispatcher/internal notes/M4 risks
+    // REQUESTER must NOT access admin/audit/roles/dispatcher/internal notes/M4 risks/M5 changes
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("f0.users.read");
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("f0.audit_logs.read");
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("f0.roles.assign");
@@ -84,6 +89,9 @@ describe("F0 Canonical RBAC Catalog (6 Roles & 28 Permissions)", () => {
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m3.ticket.internal_note");
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m4.risks.read");
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m4.treatments.read");
+    expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m5.change.read");
+    expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m5.change.create");
+    expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m5.configuration.read");
 
     // Cross-unit read authority strictly limited to SUPER_ADMIN, GOVERNANCE_MANAGER, INTERNAL_AUDITOR
     expect(Array.from(CROSS_UNIT_ROLES).sort()).toEqual([

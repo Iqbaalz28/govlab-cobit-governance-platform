@@ -156,8 +156,18 @@ export const PERMISSION_CATALOG: ReadonlyArray<PermissionDefinition> = [
   { code: "m4.treatments.manage", module: "M4", resource: "treatments", action: "manage", description: "Membuat, menugaskan, menunda, atau menyetujui rencana penanganan risiko" },
   { code: "m4.treatments.update", module: "M4", resource: "treatments", action: "update", description: "Memperbarui progres pelaksanaan treatment dan menautkan bukti privat" },
 
-  // Foundational capability permissions reserved for Sprint 5-9 modules (design/05_RBAC_AND_SOD_DESIGN.md)
-  { code: "m5.change.approve", module: "M5", resource: "change", action: "approve", description: "Menyetujui atau menolak permintaan perubahan (tunduk pada SOD-01)" },
+  // M5 — Change & Configuration Management (Sprint 5 — design/05_RBAC_AND_SOD_DESIGN.md)
+  { code: "m5.change.read", module: "M5", resource: "change", action: "read", description: "Membaca daftar, detail, analisis dampak, dan histori persetujuan perubahan" },
+  { code: "m5.change.create", module: "M5", resource: "change", action: "create", description: "Membuat draft permintaan perubahan dan menentukan aset/layanan terdampak" },
+  { code: "m5.change.update", module: "M5", resource: "change", action: "update", description: "Memperbarui draft atau revisi permintaan perubahan sebelum disetujui" },
+  { code: "m5.change.submit", module: "M5", resource: "change", action: "update", description: "Mengajukan permintaan perubahan untuk ditinjau dan disetujui" },
+  { code: "m5.change.approve", module: "M5", resource: "change", action: "approve", description: "Menyetujui, menolak, atau meminta revisi permintaan perubahan (tunduk pada SOD-01 dan SOD-04)" },
+  { code: "m5.change.schedule", module: "M5", resource: "change", action: "assign", description: "Menetapkan jendela waktu pelaksanaan perubahan yang telah disetujui" },
+  { code: "m5.change.implement", module: "M5", resource: "change", action: "update", description: "Melaksanakan implementasi perubahan, mencatat hasil uji, dan melaporkan rollback" },
+  { code: "m5.change.verify", module: "M5", resource: "change", action: "verify", description: "Memverifikasi hasil implementasi, mencatat Post-Implementation Review, dan menutup perubahan" },
+  { code: "m5.configuration.read", module: "M5", resource: "configuration", action: "read", description: "Membaca histori konfigurasi ringan aset (CONFIGURATION_CHANGE) terkait perubahan" },
+
+  // Foundational capability permissions reserved for Sprint 6-9 modules (design/05_RBAC_AND_SOD_DESIGN.md)
   { code: "m6.policy.approve", module: "M6", resource: "policy", action: "approve", description: "Menyetujui publikasi kebijakan/SOP" },
   { code: "m7.assessment.execute", module: "M7", resource: "assessment", action: "create", description: "Kapabilitas Assessor: melaksanakan evaluasi kontrol terstruktur" },
   { code: "m9.finding.create", module: "M9", resource: "finding", action: "create", description: "Mencatat temuan audit internal" },
@@ -203,6 +213,8 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m4.rating_methods.read",
     "m4.risks.read",
     "m4.treatments.read",
+    "m5.change.read",
+    "m5.configuration.read",
     // Intentionally NO m4.risks.accept, m5.change.approve, m6.policy.approve, m9.action.verify (SOD-04)
   ],
   GOVERNANCE_MANAGER: [
@@ -242,7 +254,14 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m4.treatments.read",
     "m4.treatments.manage",
     "m4.treatments.update",
+    "m5.change.read",
+    "m5.change.create",
+    "m5.change.update",
+    "m5.change.submit",
     "m5.change.approve",
+    "m5.change.schedule",
+    "m5.change.verify",
+    "m5.configuration.read",
     "m6.policy.approve",
     "m7.assessment.execute",
   ],
@@ -291,7 +310,15 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m4.treatments.read",
     "m4.treatments.manage",
     "m4.treatments.update",
+    "m5.change.read",
+    "m5.change.create",
+    "m5.change.update",
+    "m5.change.submit",
     "m5.change.approve",
+    "m5.change.schedule",
+    "m5.change.implement",
+    "m5.change.verify",
+    "m5.configuration.read",
     "m6.policy.approve",
   ],
   TECHNICIAN: [
@@ -319,6 +346,12 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m4.risks.read",
     "m4.treatments.read",
     "m4.treatments.update",
+    "m5.change.read",
+    "m5.change.create",
+    "m5.change.update",
+    "m5.change.submit",
+    "m5.change.implement",
+    "m5.configuration.read",
   ],
   REQUESTER: [
     "f0.org.read",
@@ -341,7 +374,7 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "f0.audit_logs.export",
     "f0.evidence.read",
     "f0.evidence.verify",
-    // Intentionally NO f0.evidence.create/update/delete or M2/M3/M4 mutations (SOD-03)
+    // Intentionally NO f0.evidence.create/update/delete or M2/M3/M4/M5 mutations (SOD-03)
     "f0.framework.read",
     "f0.framework.verify",
     "m2.categories.read",
@@ -356,6 +389,8 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m4.rating_methods.read",
     "m4.risks.read",
     "m4.treatments.read",
+    "m5.change.read",
+    "m5.configuration.read",
     "m7.assessment.execute",
     "m9.finding.create",
     "m9.action.verify",

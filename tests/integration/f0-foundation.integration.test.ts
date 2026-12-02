@@ -80,9 +80,20 @@ async function resetTestDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(
     `ALTER TABLE risk_assessments DISABLE TRIGGER trg_risk_assessments_append_only;`,
   );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE change_approvals DISABLE TRIGGER trg_change_approvals_append_only;`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE change_history DISABLE TRIGGER trg_change_history_append_only;`,
+  );
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      change_history,
+      change_implementations,
+      change_approvals,
+      change_impacted_assets,
+      change_requests,
       risk_treatments,
       risk_assessments,
       risk_owners,
@@ -141,6 +152,12 @@ async function resetTestDatabase(): Promise<void> {
   await prisma.$executeRawUnsafe(
     `ALTER TABLE risk_assessments ENABLE TRIGGER trg_risk_assessments_append_only;`,
   );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE change_approvals ENABLE TRIGGER trg_change_approvals_append_only;`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE change_history ENABLE TRIGGER trg_change_history_append_only;`,
+  );
 }
 
 beforeAll(async () => {
@@ -176,7 +193,7 @@ describe("Sprint 1 F0 Foundation — Real PostgreSQL Integration & Security Suit
       ]);
 
     expect(roleCount).toBe(6);
-    expect(permCount).toBe(66);
+    expect(permCount).toBe(74);
     expect(rpCount).toBeGreaterThanOrEqual(120);
     expect(fvCount).toBe(2);
     expect(frCount).toBe(1);

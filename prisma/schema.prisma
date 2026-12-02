@@ -140,6 +140,39 @@ enum RiskTreatmentStatus {
   @@map("risk_treatment_status_enum")
 }
 
+enum ChangeType {
+  STANDARD
+  NORMAL
+  EMERGENCY
+
+  @@map("change_type_enum")
+}
+
+enum ChangeStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  REVISION_REQUIRED
+  SCHEDULED
+  IMPLEMENTING
+  IMPLEMENTED
+  FAILED
+  ROLLED_BACK
+  CLOSED
+
+  @@map("change_status_enum")
+}
+
+enum ChangeApprovalDecision {
+  APPROVED
+  REJECTED
+  REVISION_REQUIRED
+
+  @@map("change_approval_decision_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -165,6 +198,7 @@ model Organization {
   riskCategories    RiskCategory[]
   riskRatingMethods RiskRatingMethod[]
   risks             Risk[]
+  changeRequests    ChangeRequest[]
 
   @@index([code])
   @@map("organizations")
@@ -195,6 +229,7 @@ model OrganizationalUnit {
   incidents          Incident[]
   serviceRequests    ServiceRequest[]
   risks              Risk[]
+  changeRequests     ChangeRequest[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -250,6 +285,14 @@ model User {
   riskAssessments          RiskAssessment[]        @relation("RiskAssessor")
   ownedRiskTreatments      RiskTreatment[]         @relation("RiskTreatmentOwner")
   createdRiskTreatments    RiskTreatment[]         @relation("RiskTreatmentCreator")
+  proposedChanges          ChangeRequest[]         @relation("ChangeProposer")
+  ownedChanges             ChangeRequest[]         @relation("ChangeOwner")
+  updatedChanges           ChangeRequest[]         @relation("ChangeUpdater")
+  changeApprovals          ChangeApproval[]        @relation("ChangeApprover")
+  changeImplementations    ChangeImplementation[]  @relation("ChangeImplementer")
+  verifiedChangeImpls      ChangeImplementation[]  @relation("ChangeImplVerifier")
+  reviewedChangeImpls      ChangeImplementation[]  @relation("ChangePirReviewer")
+  changeHistoryEntries     ChangeHistory[]         @relation("ChangeHistoryActor")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -395,10 +438,12 @@ model EvidenceRecord {
 
   orgUnit    OrganizationalUnit  @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
   uploader   User                @relation("EvidenceUploader", fields: [uploaderId], references: [id], onDelete: Restrict)
-  versions           EvidenceVersion[]
-  accessLogs         EvidenceAccessLog[]
-  maintenanceRecords MaintenanceRecord[]
-  riskTreatments     RiskTreatment[]
+  versions               EvidenceVersion[]
+  accessLogs             EvidenceAccessLog[]
+  maintenanceRecords     MaintenanceRecord[]
+  riskTreatments         RiskTreatment[]
+  changeTestEvidence     ChangeImplementation[] @relation("ChangeTestEvidence")
+  changeRollbackEvidence ChangeImplementation[] @relation("ChangeRollbackEvidence")
 
   @@index([orgUnitId, entityType, entityId, sensitivityLevel, dataClassification])
   @@map("evidence_records")
@@ -550,6 +595,7 @@ model Asset {
   incidents          Incident[]
   serviceRequests    ServiceRequest[]
   risks              Risk[]
+  changeImpacts      ChangeImpactedAsset[]
 
   @@unique([organizationId, assetTag])
   @@index([orgUnitId, status, categoryId, dataClassification])
@@ -569,10 +615,12 @@ model AssetEvent {
   eventAt            DateTime           @default(now()) @map("event_at") @db.Timestamptz(6)
   dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
 
-  asset Asset @relation(fields: [assetId], references: [id], onDelete: Restrict)
-  actor User  @relation("AssetEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  asset         Asset          @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  actor         User           @relation("AssetEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+  relatedChange ChangeRequest? @relation(fields: [relatedChangeId], references: [id], onDelete: Restrict)
 
   @@index([assetId, eventAt(sort: Desc)])
+  @@index([relatedChangeId])
   @@map("asset_events")
 }
 
@@ -661,6 +709,7 @@ model Service {
   incidents       Incident[]
   serviceRequests ServiceRequest[]
   risks           Risk[]
+  changeImpacts   ChangeImpactedAsset[]
 
   @@unique([orgUnitId, code])
   @@index([orgUnitId, status])
@@ -746,10 +795,11 @@ model Incident {
   requester     User                    @relation("IncidentRequester", fields: [requesterId], references: [id], onDelete: Restrict)
   assignedTo    User?                   @relation("IncidentAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
   slaDefinition SlaDefinition           @relation(fields: [slaDefinitionId], references: [id], onDelete: Restrict)
-  assignments   IncidentAssignment[]
-  comments      IncidentComment[]
-  statusHistory IncidentStatusHistory[]
-  risks         Risk[]
+  assignments    IncidentAssignment[]
+  comments       IncidentComment[]
+  statusHistory  IncidentStatusHistory[]
+  risks          Risk[]
+  changeRequests ChangeRequest[]
 
   @@index([orgUnitId, status, priority, openedAt(sort: Desc)])
   @@index([requesterId, status])
@@ -960,6 +1010,7 @@ model Risk {
   owners          RiskOwner[]
   assessments     RiskAssessment[]
   treatments      RiskTreatment[]
+  changeRequests  ChangeRequest[]
 
   @@unique([orgUnitId, riskCode])
   @@index([orgUnitId, status, currentLevel])
@@ -1037,4 +1088,141 @@ model RiskTreatment {
   @@index([riskId, status])
   @@index([ownerId, status])
   @@map("risk_treatments")
+}
+
+// ============================================================================
+// 9. M5 — Change & Configuration Management (Sprint 5)
+// ============================================================================
+
+model ChangeRequest {
+  id                 String             @id @default(uuid()) @db.Uuid
+  changeNo           String             @unique @map("change_no") @db.VarChar(32)
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  proposerId         String             @map("proposer_id") @db.Uuid
+  ownerId            String?            @map("owner_id") @db.Uuid
+  relatedRiskId      String?            @map("related_risk_id") @db.Uuid
+  relatedIncidentId  String?            @map("related_incident_id") @db.Uuid
+  changeType         ChangeType         @default(NORMAL) @map("change_type")
+  title              String             @db.VarChar(200)
+  reason             String             @db.Text
+  scopeDescription   String             @map("scope_description") @db.Text
+  impactAnalysis     String             @map("impact_analysis") @db.Text
+  implementationPlan String?            @map("implementation_plan") @db.Text
+  riskLevel          PriorityLevel      @map("risk_level")
+  scheduledStart     DateTime?          @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd       DateTime?          @map("scheduled_end") @db.Timestamptz(6)
+  testPlan           String?            @map("test_plan") @db.Text
+  rollbackPlan       String?            @map("rollback_plan") @db.Text
+  status             ChangeStatus       @default(DRAFT)
+  version            Int                @default(1)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedById        String?            @map("updated_by") @db.Uuid
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit         OrganizationalUnit     @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  proposer        User                   @relation("ChangeProposer", fields: [proposerId], references: [id], onDelete: Restrict)
+  owner           User?                  @relation("ChangeOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  updatedBy       User?                  @relation("ChangeUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  relatedRisk     Risk?                  @relation(fields: [relatedRiskId], references: [id], onDelete: Restrict)
+  relatedIncident Incident?              @relation(fields: [relatedIncidentId], references: [id], onDelete: Restrict)
+  impactedAssets  ChangeImpactedAsset[]
+  approvals       ChangeApproval[]
+  implementations ChangeImplementation[]
+  history         ChangeHistory[]
+  assetEvents     AssetEvent[]
+
+  @@index([orgUnitId, status, scheduledStart])
+  @@index([proposerId, status])
+  @@index([organizationId, dataClassification])
+  @@index([relatedRiskId])
+  @@index([relatedIncidentId])
+  @@map("change_requests")
+}
+
+model ChangeImpactedAsset {
+  id              String  @id @default(uuid()) @db.Uuid
+  changeRequestId String  @map("change_request_id") @db.Uuid
+  assetId         String? @map("asset_id") @db.Uuid
+  serviceId       String? @map("service_id") @db.Uuid
+  impactNotes     String? @map("impact_notes") @db.Text
+
+  changeRequest ChangeRequest @relation(fields: [changeRequestId], references: [id], onDelete: Restrict)
+  asset         Asset?        @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  service       Service?      @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+
+  @@unique([changeRequestId, assetId, serviceId])
+  @@index([changeRequestId, assetId])
+  @@index([serviceId])
+  @@map("change_impacted_assets")
+}
+
+model ChangeApproval {
+  id              String                 @id @default(uuid()) @db.Uuid
+  changeRequestId String                 @map("change_request_id") @db.Uuid
+  approverId      String                 @map("approver_id") @db.Uuid
+  decision        ChangeApprovalDecision
+  comment         String                 @db.Text
+  changeVersion   Int                    @map("change_version")
+  decidedAt       DateTime               @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  changeRequest ChangeRequest @relation(fields: [changeRequestId], references: [id], onDelete: Restrict)
+  approver      User          @relation("ChangeApprover", fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@index([changeRequestId, decidedAt(sort: Desc)])
+  @@map("change_approvals")
+}
+
+model ChangeImplementation {
+  id                        String             @id @default(uuid()) @db.Uuid
+  changeRequestId           String             @map("change_request_id") @db.Uuid
+  implementerId             String             @map("implementer_id") @db.Uuid
+  startedAt                 DateTime           @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt                DateTime?          @map("finished_at") @db.Timestamptz(6)
+  outcome                   String             @default("IN_PROGRESS") @db.VarChar(30)
+  preChangeTestNotes        String?            @map("pre_change_test_notes") @db.Text
+  testResultNotes           String             @default("") @map("test_result_notes") @db.Text
+  postChangeVerifyNotes     String?            @map("post_change_verify_notes") @db.Text
+  verifiedById              String?            @map("verified_by") @db.Uuid
+  verifiedAt                DateTime?          @map("verified_at") @db.Timestamptz(6)
+  rollbackExecuted          Boolean            @default(false) @map("rollback_executed")
+  rollbackNotes             String?            @map("rollback_notes") @db.Text
+  testEvidenceId            String?            @map("test_evidence_id") @db.Uuid
+  rollbackEvidenceId        String?            @map("rollback_evidence_id") @db.Uuid
+  pirSuccessful             Boolean?           @map("pir_successful")
+  pirIncidentsCaused        Boolean?           @map("pir_incidents_caused")
+  pirFollowUpRequired       Boolean?           @map("pir_follow_up_required")
+  pirNotes                  String?            @map("pir_notes") @db.Text
+  pirReviewerId             String?            @map("pir_reviewer_id") @db.Uuid
+  pirReviewedAt             DateTime?          @map("pir_reviewed_at") @db.Timestamptz(6)
+  version                   Int                @default(1)
+  dataClassification        DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+
+  changeRequest    ChangeRequest   @relation(fields: [changeRequestId], references: [id], onDelete: Restrict)
+  implementer      User            @relation("ChangeImplementer", fields: [implementerId], references: [id], onDelete: Restrict)
+  verifiedBy       User?           @relation("ChangeImplVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+  pirReviewer      User?           @relation("ChangePirReviewer", fields: [pirReviewerId], references: [id], onDelete: Restrict)
+  testEvidence     EvidenceRecord? @relation("ChangeTestEvidence", fields: [testEvidenceId], references: [id], onDelete: Restrict)
+  rollbackEvidence EvidenceRecord? @relation("ChangeRollbackEvidence", fields: [rollbackEvidenceId], references: [id], onDelete: Restrict)
+
+  @@index([changeRequestId, startedAt(sort: Desc)])
+  @@map("change_implementations")
+}
+
+model ChangeHistory {
+  id              String        @id @default(uuid()) @db.Uuid
+  changeRequestId String        @map("change_request_id") @db.Uuid
+  actorId         String        @map("actor_id") @db.Uuid
+  fromStatus      ChangeStatus? @map("from_status")
+  toStatus        ChangeStatus  @map("to_status")
+  comment         String?       @db.Text
+  changedAt       DateTime      @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  changeRequest ChangeRequest @relation(fields: [changeRequestId], references: [id], onDelete: Restrict)
+  actor         User          @relation("ChangeHistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([changeRequestId, changedAt(sort: Asc)])
+  @@map("change_history")
 }

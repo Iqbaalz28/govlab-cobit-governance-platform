@@ -957,6 +957,9 @@ export async function listAssetEvents(
       orderBy: { eventAt: "desc" },
       include: {
         actor: { select: { id: true, fullName: true } },
+        relatedChange: {
+          select: { id: true, changeNo: true, title: true, status: true },
+        },
       },
     }),
   ]);

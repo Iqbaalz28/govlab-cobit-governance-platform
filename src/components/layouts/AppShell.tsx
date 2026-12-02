@@ -10,7 +10,9 @@ import {
   BookOpen,
   CalendarClock,
   FileLock2,
+  GitPullRequest,
   HardDrive,
+  History,
   Inbox,
   KeyRound,
   Layers,
@@ -56,6 +58,8 @@ const M2_NAV_ITEMS = [
   { href: "/maintenance", label: "Pemeliharaan aset", permission: "m2.maintenance.read", icon: Wrench },
   { href: "/services", label: "Katalog layanan", permission: "m2.services.read", icon: Server },
   { href: "/service-calendars", label: "Kalender dan SLA", permission: "m2.calendars.read", icon: CalendarClock },
+  { href: "/changes", label: "Perubahan TI", permission: "m5.change.read", icon: GitPullRequest },
+  { href: "/configuration-history", label: "Riwayat konfigurasi", permission: "m5.configuration.read", icon: History },
 ] as const;
 
 const M4_NAV_ITEMS = [
@@ -193,7 +197,7 @@ export function AppShell({
           </Link>
 
           <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
-            Operasional M2 & M3
+            Operasional M2, M3 &amp; M5
           </p>
           <nav aria-label="Navigasi operasional M2" className="space-y-1">
             {M2_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(
