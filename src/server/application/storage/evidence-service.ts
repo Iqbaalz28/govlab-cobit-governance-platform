@@ -230,7 +230,28 @@ export async function downloadEvidence(
   }
 
   const latestVersion = record.versions[0]!;
-  const authorized = canAccessEvidenceSensitivity(ctx, record);
+  let authorized = canAccessEvidenceSensitivity(ctx, record);
+
+  // M3 Ticket Object-Ownership Check: allow ticket's own REQUESTER to download RESTRICTED ticket attachments
+  if (
+    !authorized &&
+    record.sensitivityLevel === "RESTRICTED" &&
+    (record.entityType === "incident" || record.entityType === "service_request")
+  ) {
+    const ownedTicket =
+      record.entityType === "incident"
+        ? await prisma.incident.findFirst({
+            where: { id: record.entityId, requesterId: ctx.userId },
+            select: { id: true },
+          })
+        : await prisma.serviceRequest.findFirst({
+            where: { id: record.entityId, requesterId: ctx.userId },
+            select: { id: true },
+          });
+    if (ownedTicket) {
+      authorized = true;
+    }
+  }
 
   if (!authorized) {
     await prisma.$transaction(async (tx) => {

@@ -6,10 +6,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
+  AlertCircle,
   BookOpen,
   CalendarClock,
   FileLock2,
   HardDrive,
+  Inbox,
   KeyRound,
   Layers,
   LogOut,
@@ -45,6 +47,8 @@ interface AppShellProps {
 }
 
 const M2_NAV_ITEMS = [
+  { href: "/incidents", label: "Insiden", permission: "m3.ticket.read", icon: AlertCircle },
+  { href: "/requests", label: "Permintaan layanan", permission: "m3.ticket.read", icon: Inbox },
   { href: "/assets", label: "Aset laboratorium", permission: "m2.assets.read", icon: HardDrive },
   { href: "/asset-categories", label: "Kategori aset", permission: "m2.categories.read", icon: Layers },
   { href: "/maintenance", label: "Pemeliharaan aset", permission: "m2.maintenance.read", icon: Wrench },
@@ -181,7 +185,7 @@ export function AppShell({
           </Link>
 
           <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
-            Operasional M2
+            Operasional M2 & M3
           </p>
           <nav aria-label="Navigasi operasional M2" className="space-y-1">
             {M2_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(

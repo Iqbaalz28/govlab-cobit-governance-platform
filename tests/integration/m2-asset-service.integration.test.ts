@@ -69,9 +69,24 @@ async function resetTestDb(): Promise<void> {
   await prisma.$executeRawUnsafe(
     `ALTER TABLE asset_events DISABLE TRIGGER trg_asset_events_append_only;`,
   );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE incident_assignments DISABLE TRIGGER trg_incident_assignments_append_only;`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE incident_comments DISABLE TRIGGER trg_incident_comments_append_only;`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE incident_status_history DISABLE TRIGGER trg_incident_status_history_append_only;`,
+  );
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      incident_status_history,
+      incident_comments,
+      incident_assignments,
+      service_requests,
+      incidents,
+      ticket_sequences,
       sla_definitions,
       services,
       service_calendars,
@@ -105,6 +120,15 @@ async function resetTestDb(): Promise<void> {
   );
   await prisma.$executeRawUnsafe(
     `ALTER TABLE asset_events ENABLE TRIGGER trg_asset_events_append_only;`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE incident_assignments ENABLE TRIGGER trg_incident_assignments_append_only;`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE incident_comments ENABLE TRIGGER trg_incident_comments_append_only;`,
+  );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE incident_status_history ENABLE TRIGGER trg_incident_status_history_append_only;`,
   );
 }
 
@@ -140,7 +164,7 @@ describe("Sprint 2 M2 IT Asset & Service Management — Real PostgreSQL Integrat
       prisma.serviceCalendar.count(),
       prisma.asset.count(),
     ]);
-    expect(permCount).toBe(46);
+    expect(permCount).toBe(53);
     expect(catCount).toBe(4);
     expect(calCount).toBe(1);
     expect(assetCount).toBe(0);

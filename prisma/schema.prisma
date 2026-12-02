@@ -1,9 +1,7 @@
-// GOVLAB — Prisma Schema (Sprint 1 F0 + Sprint 2 M2)
+// GOVLAB — Prisma Schema (Sprint 1 F0 + Sprint 2 M2 + Sprint 3 M3)
 // Source of Truth: design/04_DATABASE_DESIGN.md & design/15_DATA_DICTIONARY_FINAL.md
-// Scope: F0 (Identity, Organization, RBAC, Audit Trail, Private Storage, Framework Registry)
-//        + M2 (IT Asset & Service Management: asset_categories, assets, asset_events,
-//              maintenance_records, service_calendars, services, sla_definitions).
-// Business entities for M3-M9 will be added incrementally in Sprint 3-9.
+// Scope: F0 + M2 + M3 (Incident & Service Request Management).
+// Business entities for M4-M9 will be added incrementally in Sprint 4-9.
 
 generator client {
   provider = "prisma-client-js"
@@ -90,6 +88,19 @@ enum MaintenanceStatus {
   @@map("maintenance_status_enum")
 }
 
+enum TicketStatus {
+  NEW
+  TRIAGED
+  ASSIGNED
+  IN_PROGRESS
+  PENDING
+  RESOLVED
+  CLOSED
+  REOPENED
+
+  @@map("ticket_status_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -110,6 +121,8 @@ model Organization {
   assets           Asset[]
   serviceCalendars ServiceCalendar[]
   services         Service[]
+  incidents        Incident[]
+  serviceRequests  ServiceRequest[]
 
   @@index([code])
   @@map("organizations")
@@ -137,6 +150,8 @@ model OrganizationalUnit {
   assets             Asset[]
   maintenanceRecords MaintenanceRecord[]
   services           Service[]
+  incidents          Incident[]
+  serviceRequests    ServiceRequest[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -174,8 +189,16 @@ model User {
   assignedMaintenance      MaintenanceRecord[]  @relation("MaintenanceTechnician")
   createdMaintenance       MaintenanceRecord[]  @relation("MaintenanceCreator")
   ownedServices            Service[]            @relation("ServiceOwner")
-  createdServices          Service[]            @relation("ServiceCreator")
-  updatedServices          Service[]            @relation("ServiceUpdater")
+  createdServices          Service[]               @relation("ServiceCreator")
+  updatedServices          Service[]               @relation("ServiceUpdater")
+  requestedIncidents       Incident[]              @relation("IncidentRequester")
+  assignedIncidents        Incident[]              @relation("IncidentAssignee")
+  requestedServiceRequests ServiceRequest[]        @relation("ServiceRequestRequester")
+  assignedServiceRequests  ServiceRequest[]        @relation("ServiceRequestAssignee")
+  assignmentsReceived      IncidentAssignment[]    @relation("TicketAssignmentTarget")
+  assignmentsMade          IncidentAssignment[]    @relation("TicketAssignmentActor")
+  ticketComments           IncidentComment[]       @relation("TicketCommentAuthor")
+  ticketStatusChanges      IncidentStatusHistory[] @relation("TicketStatusActor")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -472,6 +495,8 @@ model Asset {
   updatedBy          User?               @relation("AssetUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
   events             AssetEvent[]
   maintenanceRecords MaintenanceRecord[]
+  incidents          Incident[]
+  serviceRequests    ServiceRequest[]
 
   @@unique([organizationId, assetTag])
   @@index([orgUnitId, status, categoryId, dataClassification])
@@ -580,6 +605,8 @@ model Service {
   updatedBy       User?              @relation("ServiceUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
   defaultCalendar ServiceCalendar    @relation(fields: [defaultCalendarId], references: [id], onDelete: Restrict)
   slaDefinitions  SlaDefinition[]
+  incidents       Incident[]
+  serviceRequests ServiceRequest[]
 
   @@unique([orgUnitId, code])
   @@index([orgUnitId, status])
@@ -603,10 +630,184 @@ model SlaDefinition {
   createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  service  Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
-  calendar ServiceCalendar @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  service         Service          @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  calendar        ServiceCalendar  @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+  incidents       Incident[]
+  serviceRequests ServiceRequest[]
 
   @@unique([serviceId, priority])
   @@index([serviceId, calendarId])
   @@map("sla_definitions")
+}
+
+// ============================================================================
+// 7. M3 — Incident & Service Request Management (Sprint 3)
+// ============================================================================
+
+model TicketSequence {
+  prefix     String   @id @db.VarChar(16)
+  lastNumber Int      @default(0) @map("last_number")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("ticket_sequences")
+}
+
+model Incident {
+  id                           String             @id @default(uuid()) @db.Uuid
+  incidentNo                   String             @unique @map("incident_no") @db.VarChar(32)
+  organizationId               String             @map("organization_id") @db.Uuid
+  orgUnitId                    String             @map("org_unit_id") @db.Uuid
+  serviceId                    String             @map("service_id") @db.Uuid
+  assetId                      String?            @map("asset_id") @db.Uuid
+  requesterId                  String             @map("requester_id") @db.Uuid
+  assignedToId                 String?            @map("assigned_to") @db.Uuid
+  slaDefinitionId              String             @map("sla_definition_id") @db.Uuid
+  slaResponseMinutesSnapshot   Int                @map("sla_response_minutes_snapshot")
+  slaResolutionMinutesSnapshot Int                @map("sla_resolution_minutes_snapshot")
+  title                        String             @db.VarChar(200)
+  description                  String             @db.Text
+  category                     String             @db.VarChar(60)
+  impact                       PriorityLevel
+  urgency                      PriorityLevel
+  priority                     PriorityLevel
+  status                       TicketStatus       @default(NEW)
+  slaResponseDue               DateTime           @map("sla_response_due") @db.Timestamptz(6)
+  slaResolutionDue             DateTime           @map("sla_resolution_due") @db.Timestamptz(6)
+  slaPausedSeconds             Int                @default(0) @map("sla_paused_seconds")
+  slaPausedAt                  DateTime?          @map("sla_paused_at") @db.Timestamptz(6)
+  firstRespondedAt             DateTime?          @map("first_responded_at") @db.Timestamptz(6)
+  resolvedAt                   DateTime?          @map("resolved_at") @db.Timestamptz(6)
+  closedAt                     DateTime?          @map("closed_at") @db.Timestamptz(6)
+  resolutionCategory           String?            @map("resolution_category") @db.VarChar(60)
+  resolutionSummary            String?            @map("resolution_summary") @db.Text
+  version                      Int                @default(1)
+  dataClassification           DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  openedAt                     DateTime           @default(now()) @map("opened_at") @db.Timestamptz(6)
+  updatedAt                    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization  Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit       OrganizationalUnit      @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  service       Service                 @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  asset         Asset?                  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  requester     User                    @relation("IncidentRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedTo    User?                   @relation("IncidentAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  slaDefinition SlaDefinition           @relation(fields: [slaDefinitionId], references: [id], onDelete: Restrict)
+  assignments   IncidentAssignment[]
+  comments      IncidentComment[]
+  statusHistory IncidentStatusHistory[]
+
+  @@index([orgUnitId, status, priority, openedAt(sort: Desc)])
+  @@index([requesterId, status])
+  @@index([assignedToId, status])
+  @@index([organizationId, dataClassification])
+  @@map("incidents")
+}
+
+model ServiceRequest {
+  id                           String             @id @default(uuid()) @db.Uuid
+  requestNo                    String             @unique @map("request_no") @db.VarChar(32)
+  organizationId               String             @map("organization_id") @db.Uuid
+  orgUnitId                    String             @map("org_unit_id") @db.Uuid
+  serviceId                    String             @map("service_id") @db.Uuid
+  assetId                      String?            @map("asset_id") @db.Uuid
+  requesterId                  String             @map("requester_id") @db.Uuid
+  assignedToId                 String?            @map("assigned_to") @db.Uuid
+  slaDefinitionId              String             @map("sla_definition_id") @db.Uuid
+  slaResponseMinutesSnapshot   Int                @map("sla_response_minutes_snapshot")
+  slaResolutionMinutesSnapshot Int                @map("sla_resolution_minutes_snapshot")
+  title                        String             @db.VarChar(200)
+  description                  String             @db.Text
+  category                     String             @db.VarChar(60)
+  impact                       PriorityLevel
+  urgency                      PriorityLevel
+  priority                     PriorityLevel
+  status                       TicketStatus       @default(NEW)
+  slaResponseDue               DateTime           @map("sla_response_due") @db.Timestamptz(6)
+  slaResolutionDue             DateTime           @map("sla_resolution_due") @db.Timestamptz(6)
+  slaPausedSeconds             Int                @default(0) @map("sla_paused_seconds")
+  slaPausedAt                  DateTime?          @map("sla_paused_at") @db.Timestamptz(6)
+  firstRespondedAt             DateTime?          @map("first_responded_at") @db.Timestamptz(6)
+  resolvedAt                   DateTime?          @map("resolved_at") @db.Timestamptz(6)
+  closedAt                     DateTime?          @map("closed_at") @db.Timestamptz(6)
+  resolutionCategory           String?            @map("resolution_category") @db.VarChar(60)
+  resolutionSummary            String?            @map("resolution_summary") @db.Text
+  version                      Int                @default(1)
+  dataClassification           DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  openedAt                     DateTime           @default(now()) @map("opened_at") @db.Timestamptz(6)
+  updatedAt                    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization  Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit       OrganizationalUnit      @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  service       Service                 @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  asset         Asset?                  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  requester     User                    @relation("ServiceRequestRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedTo    User?                   @relation("ServiceRequestAssignee", fields: [assignedToId], references: [id], onDelete: Restrict)
+  slaDefinition SlaDefinition           @relation(fields: [slaDefinitionId], references: [id], onDelete: Restrict)
+  assignments   IncidentAssignment[]
+  comments      IncidentComment[]
+  statusHistory IncidentStatusHistory[]
+
+  @@index([orgUnitId, status, priority, openedAt(sort: Desc)])
+  @@index([requesterId, status])
+  @@index([assignedToId, status])
+  @@index([organizationId, dataClassification])
+  @@map("service_requests")
+}
+
+model IncidentAssignment {
+  id               String   @id @default(uuid()) @db.Uuid
+  incidentId       String?  @map("incident_id") @db.Uuid
+  serviceRequestId String?  @map("service_request_id") @db.Uuid
+  assignedToId     String   @map("assigned_to") @db.Uuid
+  assignedById     String   @map("assigned_by") @db.Uuid
+  notes            String?  @db.Text
+  assignedAt       DateTime @default(now()) @map("assigned_at") @db.Timestamptz(6)
+
+  incident       Incident?       @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  serviceRequest ServiceRequest? @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  assignedTo     User            @relation("TicketAssignmentTarget", fields: [assignedToId], references: [id], onDelete: Restrict)
+  assignedBy     User            @relation("TicketAssignmentActor", fields: [assignedById], references: [id], onDelete: Restrict)
+
+  @@index([incidentId, assignedAt(sort: Desc)])
+  @@index([serviceRequestId, assignedAt(sort: Desc)])
+  @@map("incident_assignments")
+}
+
+model IncidentComment {
+  id               String   @id @default(uuid()) @db.Uuid
+  incidentId       String?  @map("incident_id") @db.Uuid
+  serviceRequestId String?  @map("service_request_id") @db.Uuid
+  authorId         String   @map("author_id") @db.Uuid
+  body             String   @db.Text
+  isInternal       Boolean  @default(false) @map("is_internal")
+  isWorklog        Boolean  @default(false) @map("is_worklog")
+  durationMinutes  Int?     @map("duration_minutes")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  incident       Incident?       @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  serviceRequest ServiceRequest? @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  author         User            @relation("TicketCommentAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([incidentId, createdAt(sort: Asc)])
+  @@index([serviceRequestId, createdAt(sort: Asc)])
+  @@map("incident_comments")
+}
+
+model IncidentStatusHistory {
+  id               String        @id @default(uuid()) @db.Uuid
+  incidentId       String?       @map("incident_id") @db.Uuid
+  serviceRequestId String?       @map("service_request_id") @db.Uuid
+  actorId          String        @map("actor_id") @db.Uuid
+  fromStatus       TicketStatus? @map("from_status")
+  toStatus         TicketStatus  @map("to_status")
+  reason           String?       @db.Text
+  changedAt        DateTime      @default(now()) @map("changed_at") @db.Timestamptz(6)
+
+  incident       Incident?       @relation(fields: [incidentId], references: [id], onDelete: Restrict)
+  serviceRequest ServiceRequest? @relation(fields: [serviceRequestId], references: [id], onDelete: Restrict)
+  actor          User            @relation("TicketStatusActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([incidentId, changedAt(sort: Asc)])
+  @@index([serviceRequestId, changedAt(sort: Asc)])
+  @@map("incident_status_history")
 }

@@ -33,7 +33,7 @@ describe("F0 Canonical RBAC Catalog (6 Roles & 28 Permissions)", () => {
   it("ensures every permission referenced in ROLE_PERMISSION_MATRIX exists in PERMISSION_CATALOG", () => {
     const knownPermissions = new Set(PERMISSION_CATALOG.map((p) => p.code));
     expect(knownPermissions.size).toBe(PERMISSION_CATALOG.length);
-    expect(PERMISSION_CATALOG).toHaveLength(46);
+    expect(PERMISSION_CATALOG).toHaveLength(53);
 
     for (const [role, perms] of Object.entries(ROLE_PERMISSION_MATRIX)) {
       for (const perm of perms) {
@@ -65,12 +65,18 @@ describe("F0 Canonical RBAC Catalog (6 Roles & 28 Permissions)", () => {
     expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m2.assets.update");
     expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m2.maintenance.create");
     expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m2.services.manage");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).toContain("m3.ticket.read");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m3.ticket.create");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m3.ticket.assign");
+    expect(ROLE_PERMISSION_MATRIX.INTERNAL_AUDITOR).not.toContain("m3.ticket.resolve");
 
-    // REQUESTER must NOT access admin/audit/roles management permissions
+    // REQUESTER must NOT access admin/audit/roles/dispatcher/internal notes
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("f0.users.read");
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("f0.audit_logs.read");
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("f0.roles.assign");
     expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("f0.framework.manage");
+    expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m3.ticket.assign");
+    expect(ROLE_PERMISSION_MATRIX.REQUESTER).not.toContain("m3.ticket.internal_note");
 
     // Cross-unit read authority strictly limited to SUPER_ADMIN, GOVERNANCE_MANAGER, INTERNAL_AUDITOR
     expect(Array.from(CROSS_UNIT_ROLES).sort()).toEqual([

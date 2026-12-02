@@ -131,8 +131,17 @@ export const PERMISSION_CATALOG: ReadonlyArray<PermissionDefinition> = [
   { code: "m2.sla_definitions.read", module: "M2", resource: "sla_definitions", action: "read", description: "Membaca definisi target SLA per layanan dan prioritas" },
   { code: "m2.sla_definitions.manage", module: "M2", resource: "sla_definitions", action: "manage", description: "Mengelola definisi target SLA dan hubungannya dengan layanan/kalender" },
 
-  // Foundational capability permissions reserved for Sprint 3-9 modules (design/05_RBAC_AND_SOD_DESIGN.md)
+  // M3 — Incident & Service Request Management (Sprint 3 — design/05_RBAC_AND_SOD_DESIGN.md)
+  { code: "m3.ticket.read", module: "M3", resource: "ticket", action: "read", description: "Membaca insiden dan permintaan layanan sesuai scope peran/unit/kepemilikan" },
+  { code: "m3.ticket.create", module: "M3", resource: "ticket", action: "create", description: "Melaporkan insiden dan mengajukan permintaan layanan baru" },
+  { code: "m3.ticket.update", module: "M3", resource: "ticket", action: "update", description: "Memperbarui informasi tiket, prioritas, dan progres penanganan" },
   { code: "m3.ticket.assign", module: "M3", resource: "ticket", action: "assign", description: "Kapabilitas Dispatcher: triage dan penugasan tiket ke teknisi" },
+  { code: "m3.ticket.resolve", module: "M3", resource: "ticket", action: "update", description: "Menyelesaikan insiden atau memenuhi permintaan layanan dengan ringkasan solusi" },
+  { code: "m3.ticket.verify", module: "M3", resource: "ticket", action: "verify", description: "Memverifikasi penyelesaian (CLOSED) atau membuka kembali (REOPENED) tiket" },
+  { code: "m3.ticket.comment", module: "M3", resource: "ticket", action: "create", description: "Menambahkan komentar komunikasi dan worklog pada tiket" },
+  { code: "m3.ticket.internal_note", module: "M3", resource: "ticket", action: "read", description: "Membaca dan mencatat catatan teknis internal (tersembunyi dari Requester)" },
+
+  // Foundational capability permissions reserved for Sprint 4-9 modules (design/05_RBAC_AND_SOD_DESIGN.md)
   { code: "m5.change.approve", module: "M5", resource: "change", action: "approve", description: "Menyetujui atau menolak permintaan perubahan (tunduk pada SOD-01)" },
   { code: "m6.policy.approve", module: "M6", resource: "policy", action: "approve", description: "Menyetujui publikasi kebijakan/SOP" },
   { code: "m7.assessment.execute", module: "M7", resource: "assessment", action: "create", description: "Kapabilitas Assessor: melaksanakan evaluasi kontrol terstruktur" },
@@ -173,6 +182,8 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m2.calendars.manage",
     "m2.sla_definitions.read",
     "m2.sla_definitions.manage",
+    "m3.ticket.read",
+    "m3.ticket.internal_note",
     // Intentionally NO m5.change.approve, m6.policy.approve, m9.action.verify (SOD-04)
   ],
   GOVERNANCE_MANAGER: [
@@ -197,6 +208,8 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m2.calendars.manage",
     "m2.sla_definitions.read",
     "m2.sla_definitions.manage",
+    "m3.ticket.read",
+    "m3.ticket.internal_note",
     "m5.change.approve",
     "m6.policy.approve",
     "m7.assessment.execute",
@@ -227,7 +240,14 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m2.calendars.manage",
     "m2.sla_definitions.read",
     "m2.sla_definitions.manage",
+    "m3.ticket.read",
+    "m3.ticket.create",
+    "m3.ticket.update",
     "m3.ticket.assign",
+    "m3.ticket.resolve",
+    "m3.ticket.verify",
+    "m3.ticket.comment",
+    "m3.ticket.internal_note",
     "m5.change.approve",
     "m6.policy.approve",
   ],
@@ -246,6 +266,11 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m2.services.read",
     "m2.calendars.read",
     "m2.sla_definitions.read",
+    "m3.ticket.read",
+    "m3.ticket.update",
+    "m3.ticket.resolve",
+    "m3.ticket.comment",
+    "m3.ticket.internal_note",
   ],
   REQUESTER: [
     "f0.org.read",
@@ -253,6 +278,11 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "f0.evidence.read",
     "m2.assets.read",
     "m2.services.read",
+    "m3.ticket.read",
+    "m3.ticket.create",
+    "m3.ticket.update",
+    "m3.ticket.verify",
+    "m3.ticket.comment",
   ],
   INTERNAL_AUDITOR: [
     "f0.users.read",
@@ -263,7 +293,7 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "f0.audit_logs.export",
     "f0.evidence.read",
     "f0.evidence.verify",
-    // Intentionally NO f0.evidence.create/update/delete or M2 mutations (SOD-03)
+    // Intentionally NO f0.evidence.create/update/delete or M2/M3 mutations (SOD-03)
     "f0.framework.read",
     "f0.framework.verify",
     "m2.categories.read",
@@ -272,6 +302,8 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m2.services.read",
     "m2.calendars.read",
     "m2.sla_definitions.read",
+    "m3.ticket.read",
+    "m3.ticket.internal_note",
     "m7.assessment.execute",
     "m9.finding.create",
     "m9.action.verify",
