@@ -1,0 +1,92 @@
+name: GOVLAB CI (Sprint 0 Foundation)
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  quality-and-build:
+    name: Lint, Typecheck, Unit Tests & Production Build (DB-Free)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Validate Prisma schema & generate client
+        env:
+          DATABASE_URL: postgresql://ci_placeholder:ci_placeholder@localhost:5432/govlab_ci
+        run: |
+          bun run prisma:validate
+          bun run prisma:generate
+
+      - name: Run ESLint
+        run: bun run lint
+
+      - name: Run TypeScript strict typecheck
+        run: bun run typecheck
+
+      - name: Run Vitest unit tests
+        run: bun run test
+
+      - name: Run Next.js production build
+        env:
+          NODE_ENV: production
+          APP_URL: http://localhost:3000
+          DATABASE_URL: postgresql://ci_placeholder:ci_placeholder@localhost:5432/govlab_ci
+          CASE_STUDY_MODE: MODE_B
+          DEFAULT_DATA_CLASSIFICATION: SYNTHETIC_DEMO
+          STORAGE_DRIVER: local-private
+          STORAGE_ROOT: ./storage_private_test
+        run: bun run build
+
+  database-readiness-check:
+    name: Isolated PostgreSQL Connectivity Check (Sprint 0)
+    runs-on: ubuntu-latest
+    needs: quality-and-build
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: govlab_ci
+          POSTGRES_PASSWORD: govlab_ci_ephemeral_only
+          POSTGRES_DB: govlab_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: bun run prisma:generate
+
+      - name: Verify live PostgreSQL connectivity (SELECT 1)
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://govlab_ci:govlab_ci_ephemeral_only@localhost:5432/govlab_test?schema=public
+        run: bun -e 'import { checkDatabaseConnectivity, disconnectPrisma } from "./src/lib/database/prisma"; const status = await checkDatabaseConnectivity(); await disconnectPrisma(); if (status !== "connected") { console.error("DB status:", status); process.exit(1); }'

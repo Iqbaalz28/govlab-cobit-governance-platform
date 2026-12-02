@@ -1,0 +1,114 @@
+@import "tailwindcss";
+
+/*
+ * GOVLAB Global Design Tokens (Sprint 0 UX/UI Foundation)
+ * Source of truth: design/09_UX_UI_SPECIFICATION.md
+ * Craft guidance adapted from unslop by Damir Sokolovsky (@heydamir), CC BY 4.0.
+ */
+
+:root {
+  /* Graphite Neutral Ramp — Light (Default Academic Workspace) */
+  --bg-deep: #f4f4f5;
+  --bg-page: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-raised: #f4f4f5;
+  --border-hairline: rgba(23, 23, 23, 0.08);
+  --border-strong: rgba(23, 23, 23, 0.16);
+
+  /* Three Text Roles */
+  --text-primary: #171717;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+
+  /* Single Technical Cobalt Accent (contrast > 6.5:1 with #ffffff) */
+  --accent-primary: #1d4ed8;
+  --accent-primary-hover: #1e40af;
+  --accent-on-primary: #ffffff;
+
+  /* Muted Semantic Colors */
+  --sem-positive: #16a34a;
+  --sem-warning: #b45309;
+  --sem-negative: #dc2626;
+
+  /* Typography */
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+
+  /* Nested Radii (4px grid) */
+  --radius-tag: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+
+  /* Subtle Light Elevation */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.06);
+
+  /* Single Motion Easing Curve */
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --bg-deep: #0f0f10;
+    --bg-page: #141415;
+    --bg-surface: #19191b;
+    --bg-raised: #232325;
+    --border-hairline: rgba(237, 237, 237, 0.08);
+    --border-strong: rgba(237, 237, 237, 0.16);
+    --text-primary: #ededed;
+    --text-secondary: #a1a1a6;
+    --text-muted: #85858b;
+    --accent-primary: #3b82f6;
+    --accent-primary-hover: #2563eb;
+    --accent-on-primary: #0f0f10;
+    --sem-positive: #4cc38a;
+    --sem-warning: #eab308;
+    --sem-negative: #e5484d;
+  }
+}
+
+@theme inline {
+  --color-bg-deep: var(--bg-deep);
+  --color-bg-page: var(--bg-page);
+  --color-bg-surface: var(--bg-surface);
+  --color-bg-raised: var(--bg-raised);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+  --color-accent: var(--accent-primary);
+  --color-positive: var(--sem-positive);
+  --color-warning: var(--sem-warning);
+  --color-negative: var(--sem-negative);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}

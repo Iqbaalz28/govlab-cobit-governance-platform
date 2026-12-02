@@ -1,0 +1,16 @@
+// GOVLAB — Prisma Foundation Schema (Sprint 0)
+//
+// Sprint 0 Restriction (intruksi3.md Part 9.3):
+// - PostgreSQL datasource and Prisma Client generator only.
+// - NO business tables, NO migrations, and NO seed data on Sprint 0.
+// - The 48 relational entities defined in design/04_DATABASE_DESIGN.md and
+//   design/15_DATA_DICTIONARY_FINAL.md will be introduced incrementally starting in Sprint 1.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
