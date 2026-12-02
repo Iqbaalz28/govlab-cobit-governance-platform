@@ -1,0 +1,179 @@
+/**
+ * GOVLAB — Deterministic Idempotent F0 Seed (Sprint 1)
+ *
+ * Rules (intruksi4.md Part 6.5 & Part 12):
+ * - Idempotent and version-controlled.
+ * - Seeds ONLY: 6 canonical roles, approved permissions, role-permission mappings,
+ *   global audit chain head, base development org/unit, and publicly verified ISACA
+ *   framework version metadata (COBIT 7 vs COBIT 2019 Historical Comparator).
+ * - NO hardcoded admin user or default password (use prisma/bootstrap-admin.ts).
+ * - NO fabricated business records and NO unverified COBIT 7 objectives/activities.
+ */
+
+import { PrismaClient } from "@prisma/client";
+import {
+  CANONICAL_ROLES,
+  PERMISSION_CATALOG,
+  ROLE_PERMISSION_MATRIX,
+} from "../src/server/domain/rbac/catalog";
+
+export async function runF0Seed(prisma: PrismaClient): Promise<void> {
+  // 1. Seed Audit Chain Head
+  await prisma.auditChainHead.upsert({
+    where: { chainKey: "global" },
+    update: {},
+    create: { chainKey: "global", lastSequence: BigInt(0), lastHash: null },
+  });
+
+  // 2. Seed 6 Canonical Roles
+  const roleIdByCode = new Map<string, string>();
+  for (const roleDef of CANONICAL_ROLES) {
+    const role = await prisma.role.upsert({
+      where: { code: roleDef.code },
+      update: { name: roleDef.name, description: roleDef.description },
+      create: {
+        code: roleDef.code,
+        name: roleDef.name,
+        description: roleDef.description,
+      },
+    });
+    roleIdByCode.set(role.code, role.id);
+  }
+
+  // 3. Seed Granular Permissions
+  const permIdByCode = new Map<string, string>();
+  for (const permDef of PERMISSION_CATALOG) {
+    const perm = await prisma.permission.upsert({
+      where: { code: permDef.code },
+      update: {
+        module: permDef.module,
+        resource: permDef.resource,
+        action: permDef.action,
+        description: permDef.description,
+      },
+      create: {
+        code: permDef.code,
+        module: permDef.module,
+        resource: permDef.resource,
+        action: permDef.action,
+        description: permDef.description,
+      },
+    });
+    permIdByCode.set(perm.code, perm.id);
+  }
+
+  // 4. Seed Role-Permission Relationships
+  for (const [roleCode, permCodes] of Object.entries(ROLE_PERMISSION_MATRIX)) {
+    const roleId = roleIdByCode.get(roleCode);
+    if (!roleId) continue;
+    for (const permCode of permCodes) {
+      const permissionId = permIdByCode.get(permCode);
+      if (!permissionId) continue;
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId, permissionId } },
+        update: {},
+        create: { roleId, permissionId },
+      });
+    }
+  }
+
+  // 5. Seed Base Development Organization & Default Computer Lab Unit (SYNTHETIC_DEMO)
+  const org = await prisma.organization.upsert({
+    where: { code: "GOVLAB-LAB-PT" },
+    update: {},
+    create: {
+      code: "GOVLAB-LAB-PT",
+      name: "Laboratorium Komputer Perguruan Tinggi (Baseline F0)",
+      description:
+        "Entitas organisasi baseline untuk konteks tata kelola layanan TI laboratorium komputer.",
+      timezone: "Asia/Jakarta",
+      caseStudyMode: "SYNTHETIC_DEMO",
+    },
+  });
+
+  await prisma.organizationalUnit.upsert({
+    where: { organizationId_code: { organizationId: org.id, code: "LAB-KOMP-01" } },
+    update: {},
+    create: {
+      organizationId: org.id,
+      code: "LAB-KOMP-01",
+      name: "Laboratorium Komputer 01",
+      location: "Gedung Fakultas",
+      status: "ACTIVE",
+    },
+  });
+
+  // 6. Seed Publicly Verified ISACA Framework Version Metadata ONLY (DEC-008 Compliant)
+  // NOTE: Zero unverified COBIT 7 objectives or activities are seeded here.
+  const cobit7 = await prisma.frameworkVersion.upsert({
+    where: { name_versionLabel: { name: "COBIT", versionLabel: "COBIT 7" } },
+    update: {},
+    create: {
+      name: "COBIT",
+      versionLabel: "COBIT 7",
+      publisher: "ISACA",
+      releaseDate: new Date("2026-11-19"),
+      officialUrl: "https://www.isaca.org/en/resources/cobit",
+      isPrimary: true,
+      isHistoricalComparator: false,
+    },
+  });
+
+  await prisma.frameworkVersion.upsert({
+    where: {
+      name_versionLabel: {
+        name: "COBIT",
+        versionLabel: "COBIT 2019 (Historical Comparator)",
+      },
+    },
+    update: {},
+    create: {
+      name: "COBIT",
+      versionLabel: "COBIT 2019 (Historical Comparator)",
+      publisher: "ISACA",
+      releaseDate: new Date("2018-11-01"),
+      officialUrl: "https://www.isaca.org/resources/cobit",
+      isPrimary: false,
+      isHistoricalComparator: true,
+    },
+  });
+
+  // Publicly verified ISACA COBIT 7 Launch Announcement reference (NOT individual unverified objectives)
+  await prisma.frameworkReference.upsert({
+    where: {
+      frameworkVersionId_referenceCode: {
+        frameworkVersionId: cobit7.id,
+        referenceCode: "ISACA-COBIT7-LAUNCH-2026",
+      },
+    },
+    update: {},
+    create: {
+      frameworkVersionId: cobit7.id,
+      referenceCode: "ISACA-COBIT7-LAUNCH-2026",
+      title: "ISACA COBIT 7 Official Launch Announcement (19 November 2026)",
+      summaryOriginal:
+        "Rilis resmi publik ISACA yang mengumumkan peluncuran COBIT 7 dengan 5 domain, 40 objectives, 3-step design workflow, 2 design factors baru, model asesmen 3-tier (Board-Level, High-Level, Detailed), serta skema Basic/Premium Digital Platform.",
+      officialSourceUrl:
+        "https://www.isaca.org/about-us/newsroom/press-releases/2026/isaca-launches-updated-cobit-7-with-enhanced-assessment-model-and-modern-digital-platform",
+      pageOrSection: "Official ISACA Press Release (2026-11-19)",
+      accessClassification: "PUBLIC",
+      verificationStatus: "PARTIALLY_VERIFIED",
+      sourceNotes:
+        "Informasi publik terkonfirmasi; verifikasi detail 11 objectives dan sub-praktik tetap menunggu login manual ISACA COBIT 7 Basic Access (DEC-008).",
+    },
+  });
+}
+
+if (import.meta.main) {
+  const prisma = new PrismaClient();
+  runF0Seed(prisma)
+    .then(async () => {
+      await prisma.$disconnect();
+      process.stdout.write("GOVLAB F0 seed completed idempotently.\n");
+    })
+    .catch(async (err) => {
+      await prisma.$disconnect();
+      process.stderr.write(`Seed failed: ${err instanceof Error ? err.message : "Unknown error"}\n`);
+      process.exit(1);
+    });
+}

@@ -60,6 +60,12 @@ export function FoundationShell({
             >
               Fondasi
             </Link>
+            <Link
+              href="/login"
+              className="inline-flex items-center rounded-[8px] bg-[var(--accent-primary)] px-3 py-1.5 text-[13px] font-medium text-[var(--accent-on-primary)] transition-colors duration-150 hover:bg-[var(--accent-primary-hover)]"
+            >
+              Masuk
+            </Link>
             <a
               href="/api/health"
               className="inline-flex items-center gap-2 rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3 py-1.5 text-[13px] font-medium text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-strong)]"

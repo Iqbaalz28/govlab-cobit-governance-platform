@@ -9,12 +9,15 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration --fileParallelism=false",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run tests/unit --coverage",
     "test:e2e": "playwright test",
     "prisma:generate": "prisma generate",
-    "prisma:validate": "prisma validate"
+    "prisma:validate": "prisma validate",
+    "db:seed": "bun prisma/seed.ts",
+    "db:bootstrap-admin": "bun prisma/bootstrap-admin.ts"
   },
   "dependencies": {
     "@prisma/client": "6.19.0",

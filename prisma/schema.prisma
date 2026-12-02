@@ -1,10 +1,7 @@
-// GOVLAB — Prisma Foundation Schema (Sprint 0)
-//
-// Sprint 0 Restriction (intruksi3.md Part 9.3):
-// - PostgreSQL datasource and Prisma Client generator only.
-// - NO business tables, NO migrations, and NO seed data on Sprint 0.
-// - The 48 relational entities defined in design/04_DATABASE_DESIGN.md and
-//   design/15_DATA_DICTIONARY_FINAL.md will be introduced incrementally starting in Sprint 1.
+// GOVLAB — Sprint 1 F0 Prisma Schema
+// Source of Truth: design/04_DATABASE_DESIGN.md & design/15_DATA_DICTIONARY_FINAL.md
+// Scope: F0 ONLY (Identity, Organization, RBAC, Audit Trail + Chain Head, Private Evidence Storage, Framework Reference Registry).
+// Business entities for M2-M9 will be added incrementally in Sprint 2-9.
 
 generator client {
   provider = "prisma-client-js"
@@ -13,4 +10,352 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum DataClassification {
+  REAL
+  TEST
+  SYNTHETIC_DEMO
+
+  @@map("data_classification_enum")
+}
+
+enum VerificationStatus {
+  VERIFIED
+  PARTIALLY_VERIFIED
+  PROPOSED_MAPPING
+  UNVERIFIED
+  NOT_APPLICABLE
+
+  @@map("verification_status_enum")
+}
+
+enum SensitivityLevel {
+  PUBLIC_INTERNAL
+  RESTRICTED
+  CONFIDENTIAL
+
+  @@map("sensitivity_enum")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+
+  @@map("user_status_enum")
+}
+
+enum EvidenceStatus {
+  ACTIVE
+  ARCHIVED
+
+  @@map("evidence_status_enum")
+}
+
+// ============================================================================
+// 1. Identity & Organization (F0)
+// ============================================================================
+
+model Organization {
+  id            String             @id @default(uuid()) @db.Uuid
+  code          String             @unique @db.VarChar(32)
+  name          String             @db.VarChar(150)
+  description   String?            @db.Text
+  timezone      String             @default("Asia/Jakarta") @db.VarChar(64)
+  caseStudyMode DataClassification @default(SYNTHETIC_DEMO) @map("case_study_mode")
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  units OrganizationalUnit[]
+  users User[]
+
+  @@index([code])
+  @@map("organizations")
+}
+
+model OrganizationalUnit {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  parentId       String?   @map("parent_id") @db.Uuid
+  code           String    @db.VarChar(32)
+  name           String    @db.VarChar(150)
+  location       String?   @db.VarChar(200)
+  status         String    @default("ACTIVE") @db.VarChar(20)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  organization    Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  parent          OrganizationalUnit?  @relation("UnitHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children        OrganizationalUnit[] @relation("UnitHierarchy")
+  defaultUsers    User[]               @relation("UserDefaultUnit")
+  userRoles       UserRole[]
+  evidenceRecords EvidenceRecord[]
+  auditLogs       AuditLog[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, parentId])
+  @@map("organizational_units")
+}
+
+model User {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  defaultUnitId      String?            @map("default_unit_id") @db.Uuid
+  fullName           String             @map("full_name") @db.VarChar(150)
+  email              String             @unique @db.VarChar(254)
+  passwordHash       String             @map("password_hash") @db.Text
+  status             UserStatus         @default(ACTIVE)
+  version            Int                @default(1)
+  lastLoginAt        DateTime?          @map("last_login_at") @db.Timestamptz(6)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization        Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  defaultUnit         OrganizationalUnit?  @relation("UserDefaultUnit", fields: [defaultUnitId], references: [id], onDelete: Restrict)
+  sessions            Session[]
+  userRoles           UserRole[]           @relation("UserRoleTarget")
+  assignedRolesByMe   UserRole[]           @relation("UserRoleAssigner")
+  auditLogs           AuditLog[]
+  uploadedEvidence    EvidenceRecord[]     @relation("EvidenceUploader")
+  uploadedVersions    EvidenceVersion[]    @relation("EvidenceVersionUploader")
+  evidenceAccessLogs  EvidenceAccessLog[]
+  verifiedReferences  FrameworkReference[] @relation("ReferenceVerifier")
+
+  @@index([email, status])
+  @@index([organizationId, status])
+  @@map("users")
+}
+
+model Session {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.Char(64)
+  ipAddress    String?   @map("ip_address") @db.VarChar(45)
+  userAgent    String?   @map("user_agent") @db.VarChar(300)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  lastActiveAt DateTime  @default(now()) @map("last_active_at") @db.Timestamptz(6)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+// ============================================================================
+// 2. RBAC (6 Canonical Roles & Granular Permissions)
+// ============================================================================
+
+model Role {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(40)
+  name        String  @db.VarChar(100)
+  description String? @db.Text
+
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@index([code])
+  @@map("roles")
+}
+
+model Permission {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique @db.VarChar(80)
+  module      String  @db.VarChar(40)
+  resource    String  @db.VarChar(40)
+  action      String  @db.VarChar(30)
+  description String? @db.Text
+
+  rolePermissions RolePermission[]
+
+  @@index([module, resource])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String @id @default(uuid()) @db.Uuid
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  roleId     String    @map("role_id") @db.Uuid
+  unitId     String?   @map("unit_id") @db.Uuid
+  assignedBy String?   @map("assigned_by") @db.Uuid
+  assignedAt DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  user     User                @relation("UserRoleTarget", fields: [userId], references: [id], onDelete: Restrict)
+  role     Role                @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  unit     OrganizationalUnit? @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  assigner User?               @relation("UserRoleAssigner", fields: [assignedBy], references: [id], onDelete: Restrict)
+
+  @@index([userId, unitId, revokedAt])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+// ============================================================================
+// 3. Audit Trail (Append-Only + Tamper-Evident Hash Chaining)
+// ============================================================================
+
+model AuditChainHead {
+  chainKey     String   @id @map("chain_key") @db.VarChar(40)
+  lastSequence BigInt   @default(0) @map("last_sequence")
+  lastHash     String?  @map("last_hash") @db.Char(64)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("audit_chain_heads")
+}
+
+model AuditLog {
+  id                 String             @id @default(uuid()) @db.Uuid
+  sequenceNo         BigInt             @unique @map("sequence_no")
+  actorId            String?            @map("actor_id") @db.Uuid
+  actorRoleContext   String?            @map("actor_role_context") @db.VarChar(120)
+  action             String             @db.VarChar(60)
+  entityType         String             @map("entity_type") @db.VarChar(50)
+  entityId           String?            @map("entity_id") @db.VarChar(64)
+  orgUnitId          String?            @map("org_unit_id") @db.Uuid
+  correlationId      String             @map("correlation_id") @db.VarChar(64)
+  metadataJson       Json               @default("{}") @map("metadata_json")
+  prevHash           String?            @map("prev_hash") @db.Char(64)
+  entryHash          String             @map("entry_hash") @db.Char(64)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor   User?               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  orgUnit OrganizationalUnit? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, createdAt(sort: Desc)])
+  @@index([actorId, action, createdAt(sort: Desc)])
+  @@index([correlationId])
+  @@map("audit_logs")
+}
+
+// ============================================================================
+// 4. Private Evidence Storage Foundation
+// ============================================================================
+
+model EvidenceRecord {
+  id                 String             @id @default(uuid()) @db.Uuid
+  evidenceCode       String             @unique @map("evidence_code") @db.VarChar(32)
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  title              String             @db.VarChar(200)
+  evidenceType       String             @map("evidence_type") @db.VarChar(40)
+  entityType         String             @map("entity_type") @db.VarChar(40)
+  entityId           String             @map("entity_id") @db.Uuid
+  uploaderId         String             @map("uploader_id") @db.Uuid
+  sensitivityLevel   SensitivityLevel   @default(RESTRICTED) @map("sensitivity_level")
+  retentionUntil     DateTime?          @map("retention_until") @db.Date
+  status             EvidenceStatus     @default(ACTIVE)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  orgUnit    OrganizationalUnit  @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  uploader   User                @relation("EvidenceUploader", fields: [uploaderId], references: [id], onDelete: Restrict)
+  versions   EvidenceVersion[]
+  accessLogs EvidenceAccessLog[]
+
+  @@index([orgUnitId, entityType, entityId, sensitivityLevel, dataClassification])
+  @@map("evidence_records")
+}
+
+model EvidenceVersion {
+  id               String   @id @default(uuid()) @db.Uuid
+  evidenceRecordId String   @map("evidence_record_id") @db.Uuid
+  versionNo        Int      @map("version_no")
+  storageKey       String   @unique @map("storage_key") @db.VarChar(255)
+  originalFileName String   @map("original_file_name") @db.VarChar(255)
+  mimeType         String   @map("mime_type") @db.VarChar(100)
+  sizeBytes        Int      @map("size_bytes")
+  sha256Checksum   String   @map("sha256_checksum") @db.Char(64)
+  uploadedBy       String   @map("uploaded_by") @db.Uuid
+  uploadedAt       DateTime @default(now()) @map("uploaded_at") @db.Timestamptz(6)
+
+  evidenceRecord EvidenceRecord      @relation(fields: [evidenceRecordId], references: [id], onDelete: Restrict)
+  uploader       User                @relation("EvidenceVersionUploader", fields: [uploadedBy], references: [id], onDelete: Restrict)
+  accessLogs     EvidenceAccessLog[]
+
+  @@unique([evidenceRecordId, versionNo])
+  @@index([evidenceRecordId, versionNo(sort: Desc)])
+  @@map("evidence_versions")
+}
+
+model EvidenceAccessLog {
+  id                String   @id @default(uuid()) @db.Uuid
+  evidenceRecordId  String   @map("evidence_record_id") @db.Uuid
+  evidenceVersionId String?  @map("evidence_version_id") @db.Uuid
+  actorId           String   @map("actor_id") @db.Uuid
+  accessAction      String   @map("access_action") @db.VarChar(30)
+  outcome           String   @map("outcome") @db.VarChar(20)
+  ipAddress         String?  @map("ip_address") @db.VarChar(45)
+  accessedAt        DateTime @default(now()) @map("accessed_at") @db.Timestamptz(6)
+
+  evidenceRecord  EvidenceRecord   @relation(fields: [evidenceRecordId], references: [id], onDelete: Restrict)
+  evidenceVersion EvidenceVersion? @relation(fields: [evidenceVersionId], references: [id], onDelete: Restrict)
+  actor           User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([evidenceRecordId, accessedAt(sort: Desc)])
+  @@index([actorId])
+  @@map("evidence_access_logs")
+}
+
+// ============================================================================
+// 5. Framework Reference Registry Foundation (Version-Separated, DEC-008 Safe)
+// ============================================================================
+
+model FrameworkVersion {
+  id                     String   @id @default(uuid()) @db.Uuid
+  name                   String   @db.VarChar(80)
+  versionLabel           String   @map("version_label") @db.VarChar(40)
+  publisher              String   @db.VarChar(100)
+  releaseDate            DateTime? @map("release_date") @db.Date
+  officialUrl            String   @map("official_url") @db.VarChar(500)
+  isPrimary              Boolean  @default(false) @map("is_primary")
+  isHistoricalComparator Boolean  @default(false) @map("is_historical_comparator")
+  accessedAt             DateTime @default(now()) @map("accessed_at") @db.Timestamptz(6)
+
+  references FrameworkReference[]
+
+  @@unique([name, versionLabel])
+  @@index([name, isPrimary])
+  @@map("framework_versions")
+}
+
+model FrameworkReference {
+  id                   String             @id @default(uuid()) @db.Uuid
+  frameworkVersionId   String             @map("framework_version_id") @db.Uuid
+  referenceCode        String             @map("reference_code") @db.VarChar(40)
+  title                String             @db.VarChar(200)
+  summaryOriginal      String             @map("summary_original") @db.VarChar(1000)
+  officialSourceUrl    String             @map("official_source_url") @db.VarChar(500)
+  pageOrSection        String?            @map("page_or_section") @db.VarChar(150)
+  accessClassification String             @default("PUBLIC") @map("access_classification") @db.VarChar(40)
+  verificationStatus   VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  verifiedById         String?            @map("verified_by_id") @db.Uuid
+  verifiedAt           DateTime?          @map("verified_at") @db.Timestamptz(6)
+  sourceNotes          String?            @map("source_notes") @db.Text
+  accessedAt           DateTime           @default(now()) @map("accessed_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  frameworkVersion FrameworkVersion @relation(fields: [frameworkVersionId], references: [id], onDelete: Restrict)
+  verifiedBy       User?            @relation("ReferenceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+
+  @@unique([frameworkVersionId, referenceCode])
+  @@index([frameworkVersionId, verificationStatus])
+  @@map("framework_references")
 }

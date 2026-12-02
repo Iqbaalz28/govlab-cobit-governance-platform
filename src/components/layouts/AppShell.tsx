@@ -1,0 +1,308 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Activity,
+  BookOpen,
+  FileLock2,
+  KeyRound,
+  LogOut,
+  ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+  UserCircle,
+  Users,
+} from "lucide-react";
+
+export interface AuthMeData {
+  readonly userId: string;
+  readonly fullName: string;
+  readonly email: string;
+  readonly organizationId: string;
+  readonly defaultUnitId: string | null;
+  readonly roles: ReadonlyArray<{
+    readonly code: string;
+    readonly name: string;
+    readonly unitId: string | null;
+  }>;
+  readonly roleCodes: ReadonlyArray<string>;
+  readonly permissions: ReadonlyArray<string>;
+}
+
+interface AppShellProps {
+  readonly title: string;
+  readonly description?: string;
+  readonly requiredPermission?: string;
+  readonly children: (ctx: AuthMeData) => ReactNode;
+}
+
+const NAV_ITEMS = [
+  { href: "/users", label: "Pengguna", permission: "f0.users.read", icon: Users },
+  { href: "/roles", label: "Peran dan izin", permission: "f0.roles.read", icon: KeyRound },
+  { href: "/audit-logs", label: "Audit trail", permission: "f0.audit_logs.read", icon: ScrollText },
+  { href: "/frameworks", label: "Referensi COBIT", permission: "f0.framework.read", icon: BookOpen },
+  { href: "/evidence", label: "Repositori bukti", permission: "f0.evidence.read", icon: FileLock2 },
+  { href: "/account", label: "Akun dan sesi", permission: null, icon: UserCircle },
+] as const;
+
+export function AppShell({
+  title,
+  description,
+  requiredPermission,
+  children,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [auth, setAuth] = useState<AuthMeData | null>(null);
+  const [simulated, setSimulated] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/v1/auth/me", { credentials: "same-origin" })
+      .then(async (res) => {
+        if (!active) return;
+        if (res.status === 401) {
+          setSessionError("Sesi Anda belum aktif atau telah berakhir.");
+          setAuth(null);
+          return;
+        }
+        const json = (await res.json()) as {
+          data?: AuthMeData;
+          meta?: { containsSimulatedData?: boolean };
+          error?: { message?: string };
+        };
+        if (!res.ok || !json.data) {
+          setSessionError(json.error?.message ?? "Gagal memuat sesi pengguna.");
+          return;
+        }
+        setAuth(json.data);
+        setSimulated(Boolean(json.meta?.containsSimulatedData));
+      })
+      .catch(() => {
+        if (active) setSessionError("Tidak dapat terhubung ke server.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleLogout() {
+    await fetch("/api/v1/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    router.push("/login");
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] p-6">
+        <div className="space-y-2 text-center">
+          <p className="font-mono text-[12px] text-[var(--text-muted)]">
+            Memverifikasi sesi server
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!auth) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] p-6">
+        <div className="w-full max-w-[420px] rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 shadow-[var(--shadow-sm)]">
+          <div className="flex items-center gap-2 text-[15px] font-medium text-[var(--text-primary)]">
+            <ShieldAlert
+              aria-hidden="true"
+              className="h-[18px] w-[18px] text-[var(--sem-warning)]"
+              strokeWidth={1.5}
+            />
+            <span>Akses memerlukan autentikasi</span>
+          </div>
+          <p className="mt-2 text-[13px] leading-5 text-[var(--text-secondary)]">
+            {sessionError ?? "Silakan masuk dengan akun GOVLAB yang terdaftar."}
+          </p>
+          <div className="mt-5 flex items-center gap-3">
+            <Link
+              href="/login"
+              className="inline-flex h-9 items-center rounded-[8px] bg-[var(--accent-primary)] px-4 text-[14px] font-medium text-[var(--accent-on-primary)] transition-colors duration-150 hover:bg-[var(--accent-primary-hover)]"
+            >
+              Masuk ke GOVLAB
+            </Link>
+            <Link
+              href="/"
+              className="text-[13px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              Kembali ke beranda
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const permSet = new Set(auth.permissions);
+  const denied = requiredPermission ? !permSet.has(requiredPermission) : false;
+
+  return (
+    <div className="flex min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
+      <aside className="hidden w-[256px] shrink-0 border-r border-[var(--border-hairline)] bg-[var(--bg-deep)] p-4 md:flex md:flex-col md:justify-between">
+        <div>
+          <Link
+            href="/account"
+            className="flex h-10 items-center gap-2 px-2 text-[16px] font-medium text-[var(--text-primary)]"
+          >
+            <ShieldCheck
+              aria-hidden="true"
+              className="h-[18px] w-[18px] text-[var(--accent-primary)]"
+              strokeWidth={1.5}
+            />
+            <span>GOVLAB</span>
+          </Link>
+
+          <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
+            Fondasi F0
+          </p>
+          <nav aria-label="Navigasi utama F0" className="space-y-1">
+            {NAV_ITEMS.filter(
+              (item) => item.permission === null || permSet.has(item.permission),
+            ).map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ${
+                    isActive
+                      ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-sm)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                    <Icon
+                      aria-hidden="true"
+                      className="h-4 w-4 text-[var(--text-muted)]"
+                      strokeWidth={1.5}
+                    />
+                  </span>
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
+            Sistem
+          </p>
+          <a
+            href="/api/health"
+            className="flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+              <Activity
+                aria-hidden="true"
+                className="h-4 w-4 text-[var(--text-muted)]"
+                strokeWidth={1.5}
+              />
+            </span>
+            <span>Status kesehatan API</span>
+          </a>
+        </div>
+
+        <div className="border-t border-[var(--border-hairline)] pt-4">
+          <div className="px-2">
+            <p className="truncate text-[13px] font-medium text-[var(--text-primary)]">
+              {auth.fullName}
+            </p>
+            <p className="truncate font-mono text-[12px] text-[var(--text-muted)]">
+              {auth.roleCodes.join(", ") || "Tanpa peran"}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="mt-3 flex h-9 w-full items-center gap-2 rounded-[8px] px-2 text-[13px] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+              <LogOut
+                aria-hidden="true"
+                className="h-4 w-4 text-[var(--text-muted)]"
+                strokeWidth={1.5}
+              />
+            </span>
+            <span>Keluar</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {simulated ? (
+          <div
+            role="status"
+            className="border-b border-[var(--border-hairline)] bg-[var(--bg-deep)] px-6 py-2 text-[12px] text-[var(--text-secondary)]"
+          >
+            <span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-[var(--sem-warning)]" />
+            Mode data simulasi (<code className="font-mono">SYNTHETIC_DEMO</code>) — Bukan data operasional aktual
+          </div>
+        ) : null}
+
+        <header className="flex h-14 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-6">
+          <h1 className="text-[16px] font-medium text-[var(--text-primary)]">
+            {title}
+          </h1>
+          <div className="flex items-center gap-3">
+            <span className="hidden font-mono text-[12px] text-[var(--text-muted)] sm:inline">
+              {auth.email}
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex h-8 items-center rounded-[8px] border border-[var(--border-hairline)] bg-[var(--bg-raised)] px-3 text-[13px] text-[var(--text-primary)] md:hidden"
+            >
+              Keluar
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-[1440px] flex-1 px-6 py-6 md:px-8">
+          {description ? (
+            <p className="mb-6 max-w-[760px] text-[13px] leading-5 text-[var(--text-secondary)]">
+              {description}
+            </p>
+          ) : null}
+
+          {denied ? (
+            <div className="rounded-[12px] border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6">
+              <div className="flex items-center gap-2 text-[15px] font-medium text-[var(--text-primary)]">
+                <ShieldAlert
+                  aria-hidden="true"
+                  className="h-[18px] w-[18px] text-[var(--sem-negative)]"
+                  strokeWidth={1.5}
+                />
+                <span>Akses ditolak</span>
+              </div>
+              <p className="mt-2 text-[13px] text-[var(--text-secondary)]">
+                Peran Anda tidak memiliki izin{" "}
+                <code className="font-mono text-[12px] text-[var(--text-primary)]">
+                  {requiredPermission}
+                </code>{" "}
+                untuk mengakses halaman ini.
+              </p>
+            </div>
+          ) : (
+            children(auth)
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
