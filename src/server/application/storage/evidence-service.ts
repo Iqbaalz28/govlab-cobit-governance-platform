@@ -253,6 +253,47 @@ export async function downloadEvidence(
     }
   }
 
+  // M6 Policy & Document Version Guard: NEVER leak unpublished/restricted/future-dated/expired document files via generic evidence download
+  if (authorized && record.entityType === "document_version") {
+    const isGovernanceOrAuditor =
+      ctx.roleCodes.includes("GOVERNANCE_MANAGER") ||
+      ctx.roleCodes.includes("LAB_HEAD") ||
+      ctx.roleCodes.includes("INTERNAL_AUDITOR");
+
+    if (!isGovernanceOrAuditor) {
+      const docVersion = await prisma.documentVersion.findUnique({
+        where: { id: record.entityId },
+        include: {
+          document: {
+            select: {
+              status: true,
+              deletedAt: true,
+              sensitivityLevel: true,
+            },
+          },
+        },
+      });
+      const now = new Date();
+      const isPureRequester =
+        ctx.roleCodes.length === 1 && ctx.roleCodes[0] === "REQUESTER";
+      const isPublishedEffective =
+        docVersion !== null &&
+        docVersion.status === "PUBLISHED" &&
+        docVersion.document.status === "ACTIVE" &&
+        docVersion.document.deletedAt === null &&
+        (!docVersion.effectiveAt || docVersion.effectiveAt <= now) &&
+        (!docVersion.expiresAt || docVersion.expiresAt > now);
+
+      if (
+        !isPublishedEffective ||
+        docVersion.document.sensitivityLevel === "CONFIDENTIAL" ||
+        (isPureRequester && docVersion.document.sensitivityLevel !== "PUBLIC_INTERNAL")
+      ) {
+        authorized = false;
+      }
+    }
+  }
+
   if (!authorized) {
     await prisma.$transaction(async (tx) => {
       await tx.evidenceAccessLog.create({

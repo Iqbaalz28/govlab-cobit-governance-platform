@@ -173,6 +173,44 @@ enum ChangeApprovalDecision {
   @@map("change_approval_decision_enum")
 }
 
+enum PolicyStatus {
+  ACTIVE
+  RETIRED
+
+  @@map("policy_status_enum")
+}
+
+enum DocumentType {
+  POLICY
+  SOP
+  GUIDELINE
+  WORK_INSTRUCTION
+  MANUAL
+  SUPPORTING
+
+  @@map("document_type_enum")
+}
+
+enum PolicyVersionStatus {
+  DRAFT
+  IN_REVIEW
+  REVISION_REQUIRED
+  APPROVED
+  REJECTED
+  PUBLISHED
+  SUPERSEDED
+  RETIRED
+
+  @@map("policy_version_status_enum")
+}
+
+enum DocumentReviewEntryKind {
+  REVIEW
+  APPROVAL
+
+  @@map("document_review_entry_kind_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -199,6 +237,8 @@ model Organization {
   riskRatingMethods RiskRatingMethod[]
   risks             Risk[]
   changeRequests    ChangeRequest[]
+  policies          Policy[]
+  documents         Document[]
 
   @@index([code])
   @@map("organizations")
@@ -230,6 +270,8 @@ model OrganizationalUnit {
   serviceRequests    ServiceRequest[]
   risks              Risk[]
   changeRequests     ChangeRequest[]
+  policies           Policy[]
+  documents          Document[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -293,6 +335,15 @@ model User {
   verifiedChangeImpls      ChangeImplementation[]  @relation("ChangeImplVerifier")
   reviewedChangeImpls      ChangeImplementation[]  @relation("ChangePirReviewer")
   changeHistoryEntries     ChangeHistory[]         @relation("ChangeHistoryActor")
+  ownedPolicies            Policy[]                @relation("PolicyOwner")
+  createdPolicies          Policy[]                @relation("PolicyCreator")
+  updatedPolicies          Policy[]                @relation("PolicyUpdater")
+  ownedDocuments           Document[]              @relation("DocumentOwner")
+  createdDocuments         Document[]              @relation("DocumentCreator")
+  updatedDocuments         Document[]              @relation("DocumentUpdater")
+  createdDocumentVersions  DocumentVersion[]       @relation("DocumentVersionCreator")
+  reviewedDocumentVersions DocumentVersion[]       @relation("DocumentVersionReviewer")
+  documentApprovals        DocumentApproval[]      @relation("DocumentApprover")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -444,6 +495,7 @@ model EvidenceRecord {
   riskTreatments         RiskTreatment[]
   changeTestEvidence     ChangeImplementation[] @relation("ChangeTestEvidence")
   changeRollbackEvidence ChangeImplementation[] @relation("ChangeRollbackEvidence")
+  documentVersions       DocumentVersion[]      @relation("DocumentVersionBinary")
 
   @@index([orgUnitId, entityType, entityId, sensitivityLevel, dataClassification])
   @@map("evidence_records")
@@ -1011,6 +1063,7 @@ model Risk {
   assessments     RiskAssessment[]
   treatments      RiskTreatment[]
   changeRequests  ChangeRequest[]
+  policies        Policy[]
 
   @@unique([orgUnitId, riskCode])
   @@index([orgUnitId, status, currentLevel])
@@ -1133,6 +1186,7 @@ model ChangeRequest {
   implementations ChangeImplementation[]
   history         ChangeHistory[]
   assetEvents     AssetEvent[]
+  policies        Policy[]
 
   @@index([orgUnitId, status, scheduledStart])
   @@index([proposerId, status])
@@ -1225,4 +1279,137 @@ model ChangeHistory {
 
   @@index([changeRequestId, changedAt(sort: Asc)])
   @@map("change_history")
+}
+
+// ============================================================================
+// 10. M6 — Policy & Documentation Management (Sprint 6)
+// ============================================================================
+
+model Policy {
+  id                        String             @id @default(uuid()) @db.Uuid
+  organizationId            String             @map("organization_id") @db.Uuid
+  orgUnitId                 String             @map("org_unit_id") @db.Uuid
+  policyCode                String             @map("policy_code") @db.VarChar(32)
+  title                     String             @db.VarChar(200)
+  category                  String             @db.VarChar(60)
+  description               String?            @db.Text
+  ownerId                   String             @map("owner_id") @db.Uuid
+  relatedRiskId             String?            @map("related_risk_id") @db.Uuid
+  relatedChangeId           String?            @map("related_change_id") @db.Uuid
+  currentPublishedVersionId String?            @unique @map("current_published_version_id") @db.Uuid
+  status                    PolicyStatus       @default(ACTIVE)
+  version                   Int                @default(1)
+  dataClassification        DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById               String             @map("created_by") @db.Uuid
+  updatedById               String?            @map("updated_by") @db.Uuid
+  createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization            Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit                 OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  owner                   User               @relation("PolicyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy               User               @relation("PolicyCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy               User?              @relation("PolicyUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  relatedRisk             Risk?              @relation(fields: [relatedRiskId], references: [id], onDelete: Restrict)
+  relatedChange           ChangeRequest?     @relation(fields: [relatedChangeId], references: [id], onDelete: Restrict)
+  currentPublishedVersion DocumentVersion?   @relation("PolicyCurrentPublishedVersion", fields: [currentPublishedVersionId], references: [id], onDelete: Restrict)
+  documents               Document[]
+
+  @@unique([orgUnitId, policyCode])
+  @@index([orgUnitId, category, status])
+  @@index([organizationId, dataClassification])
+  @@map("policies")
+}
+
+model Document {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  policyId           String             @map("policy_id") @db.Uuid
+  docCode            String             @unique @map("doc_code") @db.VarChar(32)
+  title              String             @db.VarChar(200)
+  docType            DocumentType       @default(SOP) @map("doc_type")
+  description        String?            @db.Text
+  sensitivityLevel   SensitivityLevel   @default(PUBLIC_INTERNAL) @map("sensitivity_level")
+  ownerId            String             @map("owner_id") @db.Uuid
+  status             PolicyStatus       @default(ACTIVE)
+  version            Int                @default(1)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById        String             @map("created_by") @db.Uuid
+  updatedById        String?            @map("updated_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit      OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  policy       Policy             @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  owner        User               @relation("DocumentOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy    User               @relation("DocumentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy    User?              @relation("DocumentUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  versions     DocumentVersion[]
+
+  @@unique([policyId, docCode])
+  @@index([policyId, status])
+  @@index([orgUnitId, docType, sensitivityLevel])
+  @@index([organizationId, dataClassification])
+  @@map("documents")
+}
+
+model DocumentVersion {
+  id                      String              @id @default(uuid()) @db.Uuid
+  documentId              String              @map("document_id") @db.Uuid
+  versionNumber           String              @map("version_number") @db.VarChar(20)
+  previousVersionId       String?             @map("previous_version_id") @db.Uuid
+  evidenceRecordId        String              @map("evidence_record_id") @db.Uuid
+  contentChecksumSnapshot String              @map("content_checksum_snapshot") @db.Char(64)
+  changeSummary           String              @map("change_summary") @db.Text
+  reviewNotes             String?             @map("review_notes") @db.Text
+  reviewedById            String?             @map("reviewed_by") @db.Uuid
+  reviewedAt              DateTime?           @map("reviewed_at") @db.Timestamptz(6)
+  status                  PolicyVersionStatus @default(DRAFT)
+  effectiveAt             DateTime?           @map("effective_at") @db.Timestamptz(6)
+  reviewDueAt             DateTime?           @map("review_due_at") @db.Timestamptz(6)
+  expiresAt               DateTime?           @map("expires_at") @db.Timestamptz(6)
+  publishedAt             DateTime?           @map("published_at") @db.Timestamptz(6)
+  retiredAt               DateTime?           @map("retired_at") @db.Timestamptz(6)
+  supersededByVersionId   String?             @map("superseded_by_version_id") @db.Uuid
+  version                 Int                 @default(1)
+  createdById             String              @map("created_by") @db.Uuid
+  dataClassification      DataClassification  @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt               DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  document            Document           @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  previousVersion     DocumentVersion?   @relation("DocVersionChain", fields: [previousVersionId], references: [id], onDelete: Restrict)
+  nextVersions        DocumentVersion[]  @relation("DocVersionChain")
+  supersededByVersion DocumentVersion?   @relation("DocSupersessionChain", fields: [supersededByVersionId], references: [id], onDelete: Restrict)
+  supersedesVersions  DocumentVersion[]  @relation("DocSupersessionChain")
+  evidenceRecord      EvidenceRecord     @relation("DocumentVersionBinary", fields: [evidenceRecordId], references: [id], onDelete: Restrict)
+  createdBy           User               @relation("DocumentVersionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy          User?              @relation("DocumentVersionReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  publishedForPolicy  Policy?            @relation("PolicyCurrentPublishedVersion")
+  approvals           DocumentApproval[]
+
+  @@unique([documentId, versionNumber])
+  @@index([documentId, status])
+  @@index([reviewDueAt, expiresAt])
+  @@map("document_versions")
+}
+
+model DocumentApproval {
+  id                      String                  @id @default(uuid()) @db.Uuid
+  documentVersionId       String                  @map("document_version_id") @db.Uuid
+  approverId              String                  @map("approver_id") @db.Uuid
+  entryKind               DocumentReviewEntryKind @default(APPROVAL) @map("entry_kind")
+  decision                String                  @db.VarChar(30)
+  versionNumberSnapshot   String                  @map("version_number_snapshot") @db.VarChar(20)
+  contentChecksumSnapshot String                  @map("content_checksum_snapshot") @db.Char(64)
+  comment                 String                  @db.Text
+  decidedAt               DateTime                @default(now()) @map("decided_at") @db.Timestamptz(6)
+
+  documentVersion DocumentVersion @relation(fields: [documentVersionId], references: [id], onDelete: Restrict)
+  approver        User            @relation("DocumentApprover", fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@index([documentVersionId, decidedAt(sort: Desc)])
+  @@map("document_approvals")
 }
