@@ -162,6 +162,69 @@ export async function runF0Seed(prisma: PrismaClient): Promise<void> {
         "Informasi publik terkonfirmasi; verifikasi detail 11 objectives dan sub-praktik tetap menunggu login manual ISACA COBIT 7 Basic Access (DEC-008).",
     },
   });
+
+  // 7. Seed M2 Minimal Master Reference Metadata (Idempotent, Zero Fabricated Assets)
+  const baselineCategories = [
+    {
+      code: "PC-DESK",
+      name: "Komputer Desktop Lab",
+      description: "Workstation praktikum dan komputer meja laboratorium",
+    },
+    {
+      code: "SRV",
+      name: "Server & Virtualisasi",
+      description: "Server fisik, host virtualisasi, dan penyimpanan lab",
+    },
+    {
+      code: "NET",
+      name: "Perangkat Jaringan",
+      description: "Switch, router, access point, dan firewall laboratorium",
+    },
+    {
+      code: "LAB-EQ",
+      name: "Perangkat Pendukung Lab",
+      description: "Proyektor, UPS, printer, dan periferal operasional",
+    },
+  ] as const;
+
+  for (const cat of baselineCategories) {
+    await prisma.assetCategory.upsert({
+      where: { organizationId_code: { organizationId: org.id, code: cat.code } },
+      update: {},
+      create: {
+        organizationId: org.id,
+        code: cat.code,
+        name: cat.name,
+        description: cat.description,
+        isActive: true,
+      },
+    });
+  }
+
+  await prisma.serviceCalendar.upsert({
+    where: {
+      organizationId_name: {
+        organizationId: org.id,
+        name: "Kalender Operasional Lab Standar (WIB)",
+      },
+    },
+    update: {},
+    create: {
+      organizationId: org.id,
+      name: "Kalender Operasional Lab Standar (WIB)",
+      timezone: "Asia/Jakarta",
+      workingHoursJson: [
+        { dayOfWeek: 1, startTime: "08:00", endTime: "17:00" },
+        { dayOfWeek: 2, startTime: "08:00", endTime: "17:00" },
+        { dayOfWeek: 3, startTime: "08:00", endTime: "17:00" },
+        { dayOfWeek: 4, startTime: "08:00", endTime: "17:00" },
+        { dayOfWeek: 5, startTime: "08:00", endTime: "17:00" },
+      ],
+      holidaysJson: [],
+      exceptionsJson: [],
+      isActive: true,
+    },
+  });
 }
 
 if (import.meta.main) {

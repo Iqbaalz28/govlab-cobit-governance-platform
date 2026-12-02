@@ -1,7 +1,9 @@
-// GOVLAB — Sprint 1 F0 Prisma Schema
+// GOVLAB — Prisma Schema (Sprint 1 F0 + Sprint 2 M2)
 // Source of Truth: design/04_DATABASE_DESIGN.md & design/15_DATA_DICTIONARY_FINAL.md
-// Scope: F0 ONLY (Identity, Organization, RBAC, Audit Trail + Chain Head, Private Evidence Storage, Framework Reference Registry).
-// Business entities for M2-M9 will be added incrementally in Sprint 2-9.
+// Scope: F0 (Identity, Organization, RBAC, Audit Trail, Private Storage, Framework Registry)
+//        + M2 (IT Asset & Service Management: asset_categories, assets, asset_events,
+//              maintenance_records, service_calendars, services, sla_definitions).
+// Business entities for M3-M9 will be added incrementally in Sprint 3-9.
 
 generator client {
   provider = "prisma-client-js"
@@ -52,6 +54,42 @@ enum EvidenceStatus {
   @@map("evidence_status_enum")
 }
 
+enum AssetStatus {
+  DRAFT
+  ACTIVE
+  IN_REPAIR
+  RETIRED
+
+  @@map("asset_status_enum")
+}
+
+enum PriorityLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+
+  @@map("priority_enum")
+}
+
+enum ServiceStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  RETIRED
+
+  @@map("service_status_enum")
+}
+
+enum MaintenanceStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+
+  @@map("maintenance_status_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -66,8 +104,12 @@ model Organization {
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  units OrganizationalUnit[]
-  users User[]
+  units            OrganizationalUnit[]
+  users            User[]
+  assetCategories  AssetCategory[]
+  assets           Asset[]
+  serviceCalendars ServiceCalendar[]
+  services         Service[]
 
   @@index([code])
   @@map("organizations")
@@ -89,9 +131,12 @@ model OrganizationalUnit {
   parent          OrganizationalUnit?  @relation("UnitHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
   children        OrganizationalUnit[] @relation("UnitHierarchy")
   defaultUsers    User[]               @relation("UserDefaultUnit")
-  userRoles       UserRole[]
-  evidenceRecords EvidenceRecord[]
-  auditLogs       AuditLog[]
+  userRoles          UserRole[]
+  evidenceRecords    EvidenceRecord[]
+  auditLogs          AuditLog[]
+  assets             Asset[]
+  maintenanceRecords MaintenanceRecord[]
+  services           Service[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -120,8 +165,17 @@ model User {
   auditLogs           AuditLog[]
   uploadedEvidence    EvidenceRecord[]     @relation("EvidenceUploader")
   uploadedVersions    EvidenceVersion[]    @relation("EvidenceVersionUploader")
-  evidenceAccessLogs  EvidenceAccessLog[]
-  verifiedReferences  FrameworkReference[] @relation("ReferenceVerifier")
+  evidenceAccessLogs       EvidenceAccessLog[]
+  verifiedReferences       FrameworkReference[] @relation("ReferenceVerifier")
+  ownedAssets              Asset[]              @relation("AssetOwner")
+  createdAssets            Asset[]              @relation("AssetCreator")
+  updatedAssets            Asset[]              @relation("AssetUpdater")
+  assetEvents              AssetEvent[]         @relation("AssetEventActor")
+  assignedMaintenance      MaintenanceRecord[]  @relation("MaintenanceTechnician")
+  createdMaintenance       MaintenanceRecord[]  @relation("MaintenanceCreator")
+  ownedServices            Service[]            @relation("ServiceOwner")
+  createdServices          Service[]            @relation("ServiceCreator")
+  updatedServices          Service[]            @relation("ServiceUpdater")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -267,8 +321,9 @@ model EvidenceRecord {
 
   orgUnit    OrganizationalUnit  @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
   uploader   User                @relation("EvidenceUploader", fields: [uploaderId], references: [id], onDelete: Restrict)
-  versions   EvidenceVersion[]
-  accessLogs EvidenceAccessLog[]
+  versions           EvidenceVersion[]
+  accessLogs         EvidenceAccessLog[]
+  maintenanceRecords MaintenanceRecord[]
 
   @@index([orgUnitId, entityType, entityId, sensitivityLevel, dataClassification])
   @@map("evidence_records")
@@ -358,4 +413,200 @@ model FrameworkReference {
   @@unique([frameworkVersionId, referenceCode])
   @@index([frameworkVersionId, verificationStatus])
   @@map("framework_references")
+}
+
+// ============================================================================
+// 6. M2 — IT Asset & Service Management (Sprint 2)
+// ============================================================================
+
+model AssetCategory {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  code           String    @db.VarChar(32)
+  name           String    @db.VarChar(100)
+  description    String?   @db.Text
+  isActive       Boolean   @default(true) @map("is_active")
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assets       Asset[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("asset_categories")
+}
+
+model Asset {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  categoryId         String             @map("category_id") @db.Uuid
+  assetTag           String             @map("asset_tag") @db.VarChar(64)
+  serialNo           String?            @map("serial_no") @db.VarChar(100)
+  name               String             @db.VarChar(150)
+  manufacturer       String?            @db.VarChar(100)
+  model              String?            @db.VarChar(120)
+  locationDetail     String?            @map("location_detail") @db.VarChar(150)
+  ownerId            String             @map("owner_id") @db.Uuid
+  acquisitionDate    DateTime?          @map("acquisition_date") @db.Date
+  warrantyEndDate    DateTime?          @map("warranty_end_date") @db.Date
+  condition          String             @default("GOOD") @db.VarChar(30)
+  notes              String?            @db.Text
+  status             AssetStatus        @default(DRAFT)
+  version            Int                @default(1)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById        String             @map("created_by") @db.Uuid
+  updatedById        String?            @map("updated_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt          DateTime?          @map("deleted_at") @db.Timestamptz(6)
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit            OrganizationalUnit  @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  category           AssetCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  owner              User                @relation("AssetOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy          User                @relation("AssetCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy          User?               @relation("AssetUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  events             AssetEvent[]
+  maintenanceRecords MaintenanceRecord[]
+
+  @@unique([organizationId, assetTag])
+  @@index([orgUnitId, status, categoryId, dataClassification])
+  @@index([organizationId, status])
+  @@map("assets")
+}
+
+model AssetEvent {
+  id                 String             @id @default(uuid()) @db.Uuid
+  assetId            String             @map("asset_id") @db.Uuid
+  eventType          String             @map("event_type") @db.VarChar(40)
+  actorId            String             @map("actor_id") @db.Uuid
+  relatedChangeId    String?            @map("related_change_id") @db.Uuid
+  oldStatus          String?            @map("old_status") @db.VarChar(30)
+  newStatus          String?            @map("new_status") @db.VarChar(30)
+  notes              String             @db.Text
+  eventAt            DateTime           @default(now()) @map("event_at") @db.Timestamptz(6)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  actor User  @relation("AssetEventActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([assetId, eventAt(sort: Desc)])
+  @@map("asset_events")
+}
+
+model MaintenanceRecord {
+  id                 String             @id @default(uuid()) @db.Uuid
+  assetId            String             @map("asset_id") @db.Uuid
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  technicianId       String             @map("technician_id") @db.Uuid
+  maintenanceType    String             @map("maintenance_type") @db.VarChar(30)
+  status             MaintenanceStatus  @default(SCHEDULED)
+  scheduledFor       DateTime?          @map("scheduled_for") @db.Timestamptz(6)
+  performedAt        DateTime?          @map("performed_at") @db.Timestamptz(6)
+  completedAt        DateTime?          @map("completed_at") @db.Timestamptz(6)
+  summary            String             @db.Text
+  resultNotes        String?            @map("result_notes") @db.Text
+  resultStatus       String             @default("PENDING") @map("result_status") @db.VarChar(30)
+  nextDueDate        DateTime?          @map("next_due_date") @db.Date
+  evidenceId         String?            @map("evidence_id") @db.Uuid
+  version            Int                @default(1)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById        String             @map("created_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  asset      Asset              @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  orgUnit    OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  technician User               @relation("MaintenanceTechnician", fields: [technicianId], references: [id], onDelete: Restrict)
+  createdBy  User               @relation("MaintenanceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  evidence   EvidenceRecord?    @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+
+  @@index([assetId, createdAt(sort: Desc)])
+  @@index([orgUnitId, status])
+  @@index([technicianId, status])
+  @@map("maintenance_records")
+}
+
+model ServiceCalendar {
+  id               String    @id @default(uuid()) @db.Uuid
+  organizationId   String    @map("organization_id") @db.Uuid
+  name             String    @db.VarChar(120)
+  timezone         String    @default("Asia/Jakarta") @db.VarChar(64)
+  workingHoursJson Json      @map("working_hours_json")
+  holidaysJson     Json      @default("[]") @map("holidays_json")
+  exceptionsJson   Json      @default("[]") @map("exceptions_json")
+  isActive         Boolean   @default(true) @map("is_active")
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  services       Service[]
+  slaDefinitions SlaDefinition[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+  @@map("service_calendars")
+}
+
+model Service {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  code               String             @db.VarChar(32)
+  name               String             @db.VarChar(150)
+  category           String             @db.VarChar(60)
+  description        String             @db.Text
+  ownerId            String             @map("owner_id") @db.Uuid
+  defaultCalendarId  String             @map("default_calendar_id") @db.Uuid
+  availabilityTarget String?            @map("availability_target") @db.VarChar(60)
+  status             ServiceStatus      @default(DRAFT)
+  version            Int                @default(1)
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById        String             @map("created_by") @db.Uuid
+  updatedById        String?            @map("updated_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit         OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  owner           User               @relation("ServiceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy       User               @relation("ServiceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy       User?              @relation("ServiceUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  defaultCalendar ServiceCalendar    @relation(fields: [defaultCalendarId], references: [id], onDelete: Restrict)
+  slaDefinitions  SlaDefinition[]
+
+  @@unique([orgUnitId, code])
+  @@index([orgUnitId, status])
+  @@index([organizationId, status])
+  @@map("services")
+}
+
+model SlaDefinition {
+  id                      String        @id @default(uuid()) @db.Uuid
+  serviceId               String        @map("service_id") @db.Uuid
+  calendarId              String        @map("calendar_id") @db.Uuid
+  slaCode                 String        @map("sla_code") @db.VarChar(40)
+  name                    String        @db.VarChar(120)
+  priority                PriorityLevel
+  responseTargetMinutes   Int           @map("response_target_minutes")
+  resolutionTargetMinutes Int           @map("resolution_target_minutes")
+  validFrom               DateTime?     @map("valid_from") @db.Date
+  validUntil              DateTime?     @map("valid_until") @db.Date
+  isActive                Boolean       @default(true) @map("is_active")
+  version                 Int           @default(1)
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  service  Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  calendar ServiceCalendar @relation(fields: [calendarId], references: [id], onDelete: Restrict)
+
+  @@unique([serviceId, priority])
+  @@index([serviceId, calendarId])
+  @@map("sla_definitions")
 }

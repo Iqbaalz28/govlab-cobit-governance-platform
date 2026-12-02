@@ -7,14 +7,19 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   BookOpen,
+  CalendarClock,
   FileLock2,
+  HardDrive,
   KeyRound,
+  Layers,
   LogOut,
   ScrollText,
+  Server,
   ShieldAlert,
   ShieldCheck,
   UserCircle,
   Users,
+  Wrench,
 } from "lucide-react";
 
 export interface AuthMeData {
@@ -39,7 +44,15 @@ interface AppShellProps {
   readonly children: (ctx: AuthMeData) => ReactNode;
 }
 
-const NAV_ITEMS = [
+const M2_NAV_ITEMS = [
+  { href: "/assets", label: "Aset laboratorium", permission: "m2.assets.read", icon: HardDrive },
+  { href: "/asset-categories", label: "Kategori aset", permission: "m2.categories.read", icon: Layers },
+  { href: "/maintenance", label: "Pemeliharaan aset", permission: "m2.maintenance.read", icon: Wrench },
+  { href: "/services", label: "Katalog layanan", permission: "m2.services.read", icon: Server },
+  { href: "/service-calendars", label: "Kalender dan SLA", permission: "m2.calendars.read", icon: CalendarClock },
+] as const;
+
+const F0_NAV_ITEMS = [
   { href: "/users", label: "Pengguna", permission: "f0.users.read", icon: Users },
   { href: "/roles", label: "Peran dan izin", permission: "f0.roles.read", icon: KeyRound },
   { href: "/audit-logs", label: "Audit trail", permission: "f0.audit_logs.read", icon: ScrollText },
@@ -168,10 +181,44 @@ export function AppShell({
           </Link>
 
           <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
+            Operasional M2
+          </p>
+          <nav aria-label="Navigasi operasional M2" className="space-y-1">
+            {M2_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(
+              (item) => {
+                const Icon = item.icon;
+                const isActive =
+                  pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ${
+                      isActive
+                        ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-sm)]"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                      <Icon
+                        aria-hidden="true"
+                        className="h-4 w-4 text-[var(--text-muted)]"
+                        strokeWidth={1.5}
+                      />
+                    </span>
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              },
+            )}
+          </nav>
+
+          <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
             Fondasi F0
           </p>
           <nav aria-label="Navigasi utama F0" className="space-y-1">
-            {NAV_ITEMS.filter(
+            {F0_NAV_ITEMS.filter(
               (item) => item.permission === null || permSet.has(item.permission),
             ).map((item) => {
               const Icon = item.icon;
