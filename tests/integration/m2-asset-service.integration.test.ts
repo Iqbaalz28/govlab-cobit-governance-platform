@@ -90,9 +90,23 @@ async function resetTestDb(): Promise<void> {
   await prisma.$executeRawUnsafe(
     `ALTER TABLE document_approvals DISABLE TRIGGER trg_document_approvals_append_only;`,
   );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE assessment_history DISABLE TRIGGER trg_assessment_history_append_only;`,
+  );
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      assessment_history,
+      assessment_recommendations,
+      assessment_gaps,
+      assessment_evidence,
+      control_reviews,
+      assessment_records,
+      assessment_criteria,
+      governance_mappings,
+      framework_practices,
+      framework_objectives,
+      organizational_goals,
       document_approvals,
       document_versions,
       documents,
@@ -169,6 +183,9 @@ async function resetTestDb(): Promise<void> {
   await prisma.$executeRawUnsafe(
     `ALTER TABLE document_approvals ENABLE TRIGGER trg_document_approvals_append_only;`,
   );
+  await prisma.$executeRawUnsafe(
+    `ALTER TABLE assessment_history ENABLE TRIGGER trg_assessment_history_append_only;`,
+  );
 }
 
 async function loginAs(email: string, password: string, ip: string): Promise<AuthenticatedContext> {
@@ -203,7 +220,7 @@ describe("Sprint 2 M2 IT Asset & Service Management — Real PostgreSQL Integrat
       prisma.serviceCalendar.count(),
       prisma.asset.count(),
     ]);
-    expect(permCount).toBe(83);
+    expect(permCount).toBe(96);
     expect(catCount).toBe(4);
     expect(calCount).toBe(1);
     expect(assetCount).toBe(0);

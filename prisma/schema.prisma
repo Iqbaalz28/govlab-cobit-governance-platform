@@ -211,6 +211,72 @@ enum DocumentReviewEntryKind {
   @@map("document_review_entry_kind_enum")
 }
 
+enum CriteriaSourceType {
+  OFFICIAL_FRAMEWORK_REFERENCE
+  OFFICIAL_FRAMEWORK_PRACTICE
+  LOCAL_CONTROL_CRITERIA
+  ORGANIZATION_DEFINED
+  SYNTHETIC_DEMO_CRITERIA
+
+  @@map("criteria_source_type_enum")
+}
+
+enum AssessmentTierMetadata {
+  BOARD_LEVEL
+  HIGH_LEVEL
+  DETAILED
+  CONTROL_READINESS
+
+  @@map("assessment_tier_metadata_enum")
+}
+
+enum AssessmentStatus {
+  PLANNED
+  IN_PROGRESS
+  SUBMITTED
+  REVIEWED
+  REVISION_REQUIRED
+  FINALIZED
+
+  @@map("assessment_status_enum")
+}
+
+enum ControlReadinessStatus {
+  NOT_EVALUATED
+  EVIDENCED
+  PARTIALLY_EVIDENCED
+  NOT_EVIDENCED
+  NOT_APPLICABLE
+
+  @@map("control_readiness_status_enum")
+}
+
+enum EvidenceSufficiencyStatus {
+  PENDING
+  SUFFICIENT
+  PARTIAL
+  INSUFFICIENT
+
+  @@map("evidence_sufficiency_status_enum")
+}
+
+enum EvidenceVerificationOutcome {
+  PENDING
+  VERIFIED_RELEVANT
+  INTEGRITY_ONLY_NOT_RELEVANT
+  REJECTED
+
+  @@map("evidence_verification_outcome_enum")
+}
+
+enum AssessmentGapStatus {
+  OPEN
+  ACKNOWLEDGED
+  ADDRESSED_IN_PLAN
+
+  @@map("assessment_gap_status_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -237,8 +303,12 @@ model Organization {
   riskRatingMethods RiskRatingMethod[]
   risks             Risk[]
   changeRequests    ChangeRequest[]
-  policies          Policy[]
-  documents         Document[]
+  policies            Policy[]
+  documents           Document[]
+  organizationalGoals OrganizationalGoal[]
+  governanceMappings  GovernanceMapping[]
+  assessmentCriteria  AssessmentCriterion[]
+  assessmentRecords   AssessmentRecord[]
 
   @@index([code])
   @@map("organizations")
@@ -270,8 +340,11 @@ model OrganizationalUnit {
   serviceRequests    ServiceRequest[]
   risks              Risk[]
   changeRequests     ChangeRequest[]
-  policies           Policy[]
-  documents          Document[]
+  policies            Policy[]
+  documents           Document[]
+  organizationalGoals OrganizationalGoal[]
+  assessmentCriteria  AssessmentCriterion[]
+  assessmentRecords   AssessmentRecord[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -344,6 +417,23 @@ model User {
   createdDocumentVersions  DocumentVersion[]       @relation("DocumentVersionCreator")
   reviewedDocumentVersions DocumentVersion[]       @relation("DocumentVersionReviewer")
   documentApprovals        DocumentApproval[]      @relation("DocumentApprover")
+  createdOrgGoals          OrganizationalGoal[]    @relation("OrgGoalCreator")
+  createdGovMappings       GovernanceMapping[]     @relation("GovMappingCreator")
+  updatedGovMappings       GovernanceMapping[]     @relation("GovMappingUpdater")
+  ownedCriteria            AssessmentCriterion[]   @relation("CriteriaOwner")
+  createdCriteria          AssessmentCriterion[]   @relation("CriteriaCreator")
+  coordinatedAssessments   AssessmentRecord[]      @relation("AssessmentCoordinator")
+  assignedAssessments      AssessmentRecord[]      @relation("AssessmentAssessor")
+  reviewedAssessments      AssessmentRecord[]      @relation("AssessmentReviewer")
+  finalizedAssessments     AssessmentRecord[]      @relation("AssessmentFinalizer")
+  createdAssessments       AssessmentRecord[]      @relation("AssessmentCreator")
+  performedControlReviews  ControlReview[]         @relation("ControlReviewActor")
+  linkedAssessmentEvidence AssessmentEvidence[]    @relation("AssessmentEvidenceLinker")
+  verifiedAssessmentEv     AssessmentEvidence[]    @relation("AssessmentEvidenceVerifier")
+  identifiedGaps           AssessmentGap[]         @relation("AssessmentGapIdentifier")
+  ownedRecommendations     AssessmentRecommendation[] @relation("AssessmentRecOwner")
+  createdRecommendations   AssessmentRecommendation[] @relation("AssessmentRecCreator")
+  assessmentHistoryEntries AssessmentHistory[]     @relation("AssessmentHistoryActor")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -496,6 +586,7 @@ model EvidenceRecord {
   changeTestEvidence     ChangeImplementation[] @relation("ChangeTestEvidence")
   changeRollbackEvidence ChangeImplementation[] @relation("ChangeRollbackEvidence")
   documentVersions       DocumentVersion[]      @relation("DocumentVersionBinary")
+  assessmentEvidence     AssessmentEvidence[]   @relation("AssessmentEvidenceRecord")
 
   @@index([orgUnitId, entityType, entityId, sensitivityLevel, dataClassification])
   @@map("evidence_records")
@@ -556,7 +647,10 @@ model FrameworkVersion {
   isHistoricalComparator Boolean  @default(false) @map("is_historical_comparator")
   accessedAt             DateTime @default(now()) @map("accessed_at") @db.Timestamptz(6)
 
-  references FrameworkReference[]
+  references  FrameworkReference[]
+  objectives  FrameworkObjective[]
+  criteria    AssessmentCriterion[]
+  assessments AssessmentRecord[]
 
   @@unique([name, versionLabel])
   @@index([name, isPrimary])
@@ -566,6 +660,8 @@ model FrameworkVersion {
 model FrameworkReference {
   id                   String             @id @default(uuid()) @db.Uuid
   frameworkVersionId   String             @map("framework_version_id") @db.Uuid
+  frameworkObjectiveId String?            @map("framework_objective_id") @db.Uuid
+  frameworkPracticeId  String?            @map("framework_practice_id") @db.Uuid
   referenceCode        String             @map("reference_code") @db.VarChar(40)
   title                String             @db.VarChar(200)
   summaryOriginal      String             @map("summary_original") @db.VarChar(1000)
@@ -579,8 +675,13 @@ model FrameworkReference {
   accessedAt           DateTime           @default(now()) @map("accessed_at") @db.Timestamptz(6)
   updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  frameworkVersion FrameworkVersion @relation(fields: [frameworkVersionId], references: [id], onDelete: Restrict)
-  verifiedBy       User?            @relation("ReferenceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+  frameworkVersion   FrameworkVersion     @relation(fields: [frameworkVersionId], references: [id], onDelete: Restrict)
+  frameworkObjective FrameworkObjective?  @relation(fields: [frameworkObjectiveId], references: [id], onDelete: Restrict)
+  frameworkPractice  FrameworkPractice?   @relation(fields: [frameworkPracticeId], references: [id], onDelete: Restrict)
+  verifiedBy         User?                @relation("ReferenceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+  governanceMappings GovernanceMapping[]
+  criteria           AssessmentCriterion[]
+  controlReviews     ControlReview[]
 
   @@unique([frameworkVersionId, referenceCode])
   @@index([frameworkVersionId, verificationStatus])
@@ -1412,4 +1513,319 @@ model DocumentApproval {
 
   @@index([documentVersionId, decidedAt(sort: Desc)])
   @@map("document_approvals")
+}
+
+// ============================================================================
+// 11. M7 — Governance Assessment & Framework Traceability (Sprint 7)
+// ============================================================================
+
+model OrganizationalGoal {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String?            @map("org_unit_id") @db.Uuid
+  goalCode           String             @map("goal_code") @db.VarChar(32)
+  title              String             @db.VarChar(200)
+  description        String?            @db.Text
+  priority           PriorityLevel      @default(MEDIUM)
+  isActive           Boolean            @default(true) @map("is_active")
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById        String             @map("created_by") @db.Uuid
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit            OrganizationalUnit? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  createdBy          User                @relation("OrgGoalCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  governanceMappings GovernanceMapping[]
+
+  @@unique([organizationId, goalCode])
+  @@index([organizationId, isActive])
+  @@map("organizational_goals")
+}
+
+model FrameworkObjective {
+  id                       String             @id @default(uuid()) @db.Uuid
+  frameworkVersionId       String             @map("framework_version_id") @db.Uuid
+  domainCode               String             @map("domain_code") @db.VarChar(10)
+  objectiveCode            String             @map("objective_code") @db.VarChar(20)
+  objectiveName            String             @map("objective_name") @db.VarChar(200)
+  historicalComparatorCode String?            @map("historical_comparator_code") @db.VarChar(80)
+  verificationStatus       VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  sourceSection            String?            @map("source_section") @db.VarChar(200)
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  frameworkVersion FrameworkVersion      @relation(fields: [frameworkVersionId], references: [id], onDelete: Restrict)
+  practices        FrameworkPractice[]
+  references       FrameworkReference[]
+  criteria         AssessmentCriterion[]
+
+  @@unique([frameworkVersionId, objectiveCode])
+  @@index([frameworkVersionId, domainCode, verificationStatus])
+  @@map("framework_objectives")
+}
+
+model FrameworkPractice {
+  id                   String             @id @default(uuid()) @db.Uuid
+  frameworkObjectiveId String             @map("framework_objective_id") @db.Uuid
+  practiceCode         String             @map("practice_code") @db.VarChar(30)
+  practiceName         String             @map("practice_name") @db.VarChar(250)
+  verificationStatus   VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  sourceSection        String?            @map("source_section") @db.VarChar(200)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  frameworkObjective FrameworkObjective   @relation(fields: [frameworkObjectiveId], references: [id], onDelete: Restrict)
+  references         FrameworkReference[]
+
+  @@unique([frameworkObjectiveId, practiceCode])
+  @@index([frameworkObjectiveId, verificationStatus])
+  @@map("framework_practices")
+}
+
+model GovernanceMapping {
+  id                   String             @id @default(uuid()) @db.Uuid
+  organizationId       String             @map("organization_id") @db.Uuid
+  traceCode            String             @unique @map("trace_code") @db.VarChar(32)
+  orgGoalId            String             @map("org_goal_id") @db.Uuid
+  frameworkReferenceId String             @map("framework_reference_id") @db.Uuid
+  moduleCode           String             @map("module_code") @db.VarChar(20)
+  requirementCodes     String             @map("requirement_codes") @db.VarChar(200)
+  controlMechanism     String             @map("control_mechanism") @db.Text
+  mappingStatus        VerificationStatus @default(PROPOSED_MAPPING) @map("mapping_status")
+  dataClassification   DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById          String             @map("created_by") @db.Uuid
+  updatedById          String?            @map("updated_by") @db.Uuid
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization       Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgGoal            OrganizationalGoal @relation(fields: [orgGoalId], references: [id], onDelete: Restrict)
+  frameworkReference FrameworkReference @relation(fields: [frameworkReferenceId], references: [id], onDelete: Restrict)
+  createdBy          User               @relation("GovMappingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy          User?              @relation("GovMappingUpdater", fields: [updatedById], references: [id], onDelete: Restrict)
+  controlReviews     ControlReview[]
+
+  @@index([orgGoalId, frameworkReferenceId, mappingStatus])
+  @@index([organizationId, dataClassification])
+  @@map("governance_mappings")
+}
+
+model AssessmentCriterion {
+  id                   String             @id @default(uuid()) @db.Uuid
+  organizationId       String             @map("organization_id") @db.Uuid
+  orgUnitId            String?            @map("org_unit_id") @db.Uuid
+  criteriaCode         String             @map("criteria_code") @db.VarChar(32)
+  title                String             @db.VarChar(200)
+  description          String             @db.Text
+  sourceType           CriteriaSourceType @map("source_type")
+  frameworkVersionId   String?            @map("framework_version_id") @db.Uuid
+  frameworkObjectiveId String?            @map("framework_objective_id") @db.Uuid
+  frameworkReferenceId String?            @map("framework_reference_id") @db.Uuid
+  sourceVersion        String?            @map("source_version") @db.VarChar(60)
+  referenceLocation    String?            @map("reference_location") @db.VarChar(200)
+  verificationStatus   VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  applicablePeriod     String?            @map("applicable_period") @db.VarChar(60)
+  ownerId              String             @map("owner_id") @db.Uuid
+  isActive             Boolean            @default(true) @map("is_active")
+  dataClassification   DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById          String             @map("created_by") @db.Uuid
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit            OrganizationalUnit? @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  frameworkVersion   FrameworkVersion?   @relation(fields: [frameworkVersionId], references: [id], onDelete: Restrict)
+  frameworkObjective FrameworkObjective? @relation(fields: [frameworkObjectiveId], references: [id], onDelete: Restrict)
+  frameworkReference FrameworkReference? @relation(fields: [frameworkReferenceId], references: [id], onDelete: Restrict)
+  owner              User                @relation("CriteriaOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy          User                @relation("CriteriaCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  controlReviews     ControlReview[]
+  gaps               AssessmentGap[]
+
+  @@unique([organizationId, criteriaCode])
+  @@index([organizationId, sourceType, verificationStatus, isActive])
+  @@map("assessment_criteria")
+}
+
+model AssessmentRecord {
+  id                        String                 @id @default(uuid()) @db.Uuid
+  assessmentCode            String                 @unique @map("assessment_code") @db.VarChar(32)
+  organizationId            String                 @map("organization_id") @db.Uuid
+  orgUnitId                 String                 @map("org_unit_id") @db.Uuid
+  frameworkVersionId        String                 @map("framework_version_id") @db.Uuid
+  title                     String                 @db.VarChar(200)
+  purpose                   String                 @db.Text
+  reviewType                String                 @default("STRUCTURED_CONTROL_EVIDENCE_REVIEW") @map("review_type") @db.VarChar(60)
+  assessmentTierMetadata    AssessmentTierMetadata @default(CONTROL_READINESS) @map("assessment_tier_metadata")
+  methodVersion             String                 @default("GOVLAB-LOCAL-1.0") @map("method_version") @db.VarChar(40)
+  isOfficialIsacaAssessment Boolean                @default(false) @map("is_official_isaca_assessment")
+  scopeDescription          String                 @map("scope_description") @db.Text
+  includedModules           String[]               @default([]) @map("included_modules")
+  periodStart               DateTime               @map("period_start") @db.Date
+  periodEnd                 DateTime               @map("period_end") @db.Date
+  coordinatorId             String                 @map("coordinator_id") @db.Uuid
+  assessorId                String                 @map("assessor_id") @db.Uuid
+  reviewerId                String?                @map("reviewer_id") @db.Uuid
+  status                    AssessmentStatus       @default(PLANNED)
+  limitationsNote           String?                @map("limitations_note") @db.Text
+  submittedAt               DateTime?              @map("submitted_at") @db.Timestamptz(6)
+  reviewedAt                DateTime?              @map("reviewed_at") @db.Timestamptz(6)
+  finalizedAt               DateTime?              @map("finalized_at") @db.Timestamptz(6)
+  finalizedById             String?                @map("finalized_by") @db.Uuid
+  version                   Int                    @default(1)
+  dataClassification        DataClassification     @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById               String                 @map("created_by") @db.Uuid
+  createdAt                 DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                 DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization     Organization               @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit          OrganizationalUnit         @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  frameworkVersion FrameworkVersion           @relation(fields: [frameworkVersionId], references: [id], onDelete: Restrict)
+  coordinator      User                       @relation("AssessmentCoordinator", fields: [coordinatorId], references: [id], onDelete: Restrict)
+  assessor         User                       @relation("AssessmentAssessor", fields: [assessorId], references: [id], onDelete: Restrict)
+  reviewer         User?                      @relation("AssessmentReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  finalizedBy      User?                      @relation("AssessmentFinalizer", fields: [finalizedById], references: [id], onDelete: Restrict)
+  createdBy        User                       @relation("AssessmentCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  controlReviews   ControlReview[]
+  gaps             AssessmentGap[]
+  recommendations  AssessmentRecommendation[]
+  history          AssessmentHistory[]
+
+  @@index([orgUnitId, frameworkVersionId, status, dataClassification])
+  @@index([assessorId, status])
+  @@map("assessment_records")
+}
+
+model ControlReview {
+  id                   String                    @id @default(uuid()) @db.Uuid
+  assessmentId         String                    @map("assessment_id") @db.Uuid
+  criterionId          String                    @map("criterion_id") @db.Uuid
+  frameworkReferenceId String?                   @map("framework_reference_id") @db.Uuid
+  governanceMappingId  String?                   @map("governance_mapping_id") @db.Uuid
+  readinessStatus      ControlReadinessStatus    @default(NOT_EVALUATED) @map("readiness_status")
+  evidenceSufficiency  EvidenceSufficiencyStatus @default(PENDING) @map("evidence_sufficiency")
+  assessorNotes        String                    @default("") @map("assessor_notes") @db.Text
+  rationale            String                    @default("") @db.Text
+  limitations          String?                   @db.Text
+  isMandatory          Boolean                   @default(true) @map("is_mandatory")
+  reviewedById         String?                   @map("reviewed_by") @db.Uuid
+  reviewedAt           DateTime?                 @map("reviewed_at") @db.Timestamptz(6)
+  version              Int                       @default(1)
+  dataClassification   DataClassification        @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt            DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assessment         AssessmentRecord     @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  criterion          AssessmentCriterion  @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  frameworkReference FrameworkReference?  @relation(fields: [frameworkReferenceId], references: [id], onDelete: Restrict)
+  governanceMapping  GovernanceMapping?   @relation(fields: [governanceMappingId], references: [id], onDelete: Restrict)
+  reviewedBy         User?                @relation("ControlReviewActor", fields: [reviewedById], references: [id], onDelete: Restrict)
+  evidenceItems      AssessmentEvidence[]
+  gaps               AssessmentGap[]
+
+  @@unique([assessmentId, criterionId])
+  @@index([assessmentId, readinessStatus])
+  @@map("control_reviews")
+}
+
+model AssessmentEvidence {
+  id                  String                      @id @default(uuid()) @db.Uuid
+  controlReviewId     String                      @map("control_review_id") @db.Uuid
+  evidenceRecordId    String?                     @map("evidence_record_id") @db.Uuid
+  sourceModule        String                      @map("source_module") @db.VarChar(10)
+  sourceEntityType    String                      @map("source_entity_type") @db.VarChar(40)
+  sourceEntityId      String                      @map("source_entity_id") @db.Uuid
+  sourceReferenceCode String                      @map("source_reference_code") @db.VarChar(64)
+  checksumSnapshot    String?                     @map("checksum_snapshot") @db.Char(64)
+  integrityVerified   Boolean                     @default(false) @map("integrity_verified")
+  integrityCheckedAt  DateTime?                   @map("integrity_checked_at") @db.Timestamptz(6)
+  relevanceStatus     EvidenceVerificationOutcome @default(PENDING) @map("relevance_status")
+  verificationNotes   String?                     @map("verification_notes") @db.Text
+  relationNotes       String?                     @map("relation_notes") @db.VarChar(250)
+  linkedById          String                      @map("linked_by") @db.Uuid
+  verifiedById        String?                     @map("verified_by") @db.Uuid
+  verifiedAt          DateTime?                   @map("verified_at") @db.Timestamptz(6)
+  linkedAt            DateTime                    @default(now()) @map("linked_at") @db.Timestamptz(6)
+
+  controlReview  ControlReview   @relation(fields: [controlReviewId], references: [id], onDelete: Restrict)
+  evidenceRecord EvidenceRecord? @relation("AssessmentEvidenceRecord", fields: [evidenceRecordId], references: [id], onDelete: Restrict)
+  linkedBy       User            @relation("AssessmentEvidenceLinker", fields: [linkedById], references: [id], onDelete: Restrict)
+  verifiedBy     User?           @relation("AssessmentEvidenceVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+
+  @@unique([controlReviewId, sourceEntityType, sourceEntityId])
+  @@index([controlReviewId, relevanceStatus])
+  @@index([evidenceRecordId])
+  @@map("assessment_evidence")
+}
+
+model AssessmentGap {
+  id                String              @id @default(uuid()) @db.Uuid
+  gapCode           String              @unique @map("gap_code") @db.VarChar(32)
+  assessmentId      String              @map("assessment_id") @db.Uuid
+  controlReviewId   String              @map("control_review_id") @db.Uuid
+  criterionId       String              @map("criterion_id") @db.Uuid
+  gapCategory       String              @map("gap_category") @db.VarChar(60)
+  expectedCondition String              @map("expected_condition") @db.Text
+  observedCondition String              @map("observed_condition") @db.Text
+  explanation       String              @db.Text
+  potentialImpact   String              @map("potential_impact") @db.Text
+  assessorNotes     String?             @map("assessor_notes") @db.Text
+  status            AssessmentGapStatus @default(OPEN)
+  identifiedById    String              @map("identified_by") @db.Uuid
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assessment      AssessmentRecord           @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  controlReview   ControlReview              @relation(fields: [controlReviewId], references: [id], onDelete: Restrict)
+  criterion       AssessmentCriterion        @relation(fields: [criterionId], references: [id], onDelete: Restrict)
+  identifiedBy    User                       @relation("AssessmentGapIdentifier", fields: [identifiedById], references: [id], onDelete: Restrict)
+  recommendations AssessmentRecommendation[]
+
+  @@index([assessmentId, status])
+  @@map("assessment_gaps")
+}
+
+model AssessmentRecommendation {
+  id                  String             @id @default(uuid()) @db.Uuid
+  recommendationCode  String             @unique @map("recommendation_code") @db.VarChar(32)
+  assessmentId        String             @map("assessment_id") @db.Uuid
+  gapId               String             @map("gap_id") @db.Uuid
+  title               String             @db.VarChar(200)
+  description         String             @db.Text
+  rationale           String             @db.Text
+  expectedImprovement String?            @map("expected_improvement") @db.Text
+  suggestedPriority   PriorityLevel      @default(MEDIUM) @map("suggested_priority")
+  ownerId             String?            @map("owner_id") @db.Uuid
+  createdById         String             @map("created_by") @db.Uuid
+  dataClassification  DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assessment AssessmentRecord @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  gap        AssessmentGap    @relation(fields: [gapId], references: [id], onDelete: Restrict)
+  owner      User?            @relation("AssessmentRecOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy  User             @relation("AssessmentRecCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([assessmentId, gapId])
+  @@map("assessment_recommendations")
+}
+
+model AssessmentHistory {
+  id           String            @id @default(uuid()) @db.Uuid
+  assessmentId String            @map("assessment_id") @db.Uuid
+  actorId      String            @map("actor_id") @db.Uuid
+  eventType    String            @map("event_type") @db.VarChar(60)
+  fromStatus   AssessmentStatus? @map("from_status")
+  toStatus     AssessmentStatus? @map("to_status")
+  comment      String?           @db.Text
+  metadataJson Json              @default("{}") @map("metadata_json") @db.JsonB
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  assessment AssessmentRecord @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  actor      User             @relation("AssessmentHistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([assessmentId, createdAt(sort: Asc)])
+  @@map("assessment_history")
 }

@@ -73,12 +73,24 @@ async function resetTestDb(): Promise<void> {
     ["change_approvals", "trg_change_approvals_append_only"],
     ["change_history", "trg_change_history_append_only"],
     ["document_approvals", "trg_document_approvals_append_only"],
+    ["assessment_history", "trg_assessment_history_append_only"],
   ]) {
     await prisma.$executeRawUnsafe(`ALTER TABLE ${tbl} DISABLE TRIGGER ${trg};`);
   }
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      assessment_history,
+      assessment_recommendations,
+      assessment_gaps,
+      assessment_evidence,
+      control_reviews,
+      assessment_records,
+      assessment_criteria,
+      governance_mappings,
+      framework_practices,
+      framework_objectives,
+      organizational_goals,
       document_approvals,
       document_versions,
       documents,
@@ -136,6 +148,7 @@ async function resetTestDb(): Promise<void> {
     ["change_approvals", "trg_change_approvals_append_only"],
     ["change_history", "trg_change_history_append_only"],
     ["document_approvals", "trg_document_approvals_append_only"],
+    ["assessment_history", "trg_assessment_history_append_only"],
   ]) {
     await prisma.$executeRawUnsafe(`ALTER TABLE ${tbl} ENABLE TRIGGER ${trg};`);
   }
@@ -171,7 +184,7 @@ afterAll(async () => {
 describe("Sprint 3 M3 Incident & Service Request Management — Real PostgreSQL Integration & Security Suite", () => {
   it("M3-INT-01: sets up F0+M2+M3 seeded environment, active service with SLAs, assets, and multi-unit actors", async () => {
     await runF0Seed(prisma);
-    expect(await prisma.permission.count()).toBe(83);
+    expect(await prisma.permission.count()).toBe(96);
 
     const org = await prisma.organization.findFirstOrThrow({
       where: { code: "GOVLAB-LAB-PT" },

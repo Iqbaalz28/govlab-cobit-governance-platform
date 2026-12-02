@@ -93,12 +93,24 @@ async function resetTestDb(): Promise<void> {
     ["change_approvals", "trg_change_approvals_append_only"],
     ["change_history", "trg_change_history_append_only"],
     ["document_approvals", "trg_document_approvals_append_only"],
+    ["assessment_history", "trg_assessment_history_append_only"],
   ]) {
     await prisma.$executeRawUnsafe(`ALTER TABLE ${tbl} DISABLE TRIGGER ${trg};`);
   }
 
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      assessment_history,
+      assessment_recommendations,
+      assessment_gaps,
+      assessment_evidence,
+      control_reviews,
+      assessment_records,
+      assessment_criteria,
+      governance_mappings,
+      framework_practices,
+      framework_objectives,
+      organizational_goals,
       document_approvals,
       document_versions,
       documents,
@@ -156,6 +168,7 @@ async function resetTestDb(): Promise<void> {
     ["change_approvals", "trg_change_approvals_append_only"],
     ["change_history", "trg_change_history_append_only"],
     ["document_approvals", "trg_document_approvals_append_only"],
+    ["assessment_history", "trg_assessment_history_append_only"],
   ]) {
     await prisma.$executeRawUnsafe(`ALTER TABLE ${tbl} ENABLE TRIGGER ${trg};`);
   }
@@ -198,11 +211,11 @@ describe("Sprint 5 M5 Change & Configuration Management — Real PostgreSQL Inte
   let rejectedChangeId = "";
   let testEvidenceId = "";
 
-  it("M5-INT-01: verifies F0-M4 seed compatibility (83 permissions, 0 fake changes) and prepares M2/M3/M4 linked resources", async () => {
+  it("M5-INT-01: verifies F0-M7 seed compatibility (96 permissions, 0 fake changes) and prepares M2/M3/M4 linked resources", async () => {
     await runF0Seed(prisma);
     await runF0Seed(prisma);
 
-    expect(await prisma.permission.count()).toBe(83);
+    expect(await prisma.permission.count()).toBe(96);
     expect(await prisma.changeRequest.count()).toBe(0);
 
     const org = await prisma.organization.findFirstOrThrow({

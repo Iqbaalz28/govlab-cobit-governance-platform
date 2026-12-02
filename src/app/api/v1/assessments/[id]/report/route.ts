@@ -1,0 +1,32 @@
+import { NextRequest } from "next/server";
+import { getPrismaClient } from "@/lib/database/prisma";
+import {
+  generateCorrelationId,
+  toErrorNextResponse,
+} from "@/lib/errors/app-error";
+import { okResponse } from "@/lib/http/response";
+import { requireAuthenticatedContext } from "@/server/application/identity/authz-guard";
+import { parseUuidParam } from "@/server/application/m4/risk-route-helpers";
+import { generateAssessmentReport } from "@/server/application/m7/assessment-service";
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  const correlationId = generateCorrelationId();
+  try {
+    const { id } = await context.params;
+    const assessmentId = parseUuidParam(id, "id");
+    const prisma = getPrismaClient();
+    const ctx = await requireAuthenticatedContext(prisma);
+    const report = await generateAssessmentReport(
+      prisma,
+      ctx,
+      assessmentId,
+      correlationId,
+    );
+    return okResponse(report, { correlationId });
+  } catch (err) {
+    return toErrorNextResponse(err, correlationId);
+  }
+}

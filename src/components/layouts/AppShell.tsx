@@ -9,10 +9,12 @@ import {
   AlertCircle,
   BookOpen,
   CalendarClock,
+  ClipboardCheck,
   FileLock2,
   FileText,
   FolderKanban,
   GitPullRequest,
+  Scale,
   HardDrive,
   History,
   Inbox,
@@ -73,6 +75,8 @@ const M4_NAV_ITEMS = [
 const M6_NAV_ITEMS = [
   { href: "/policies", label: "Kebijakan dan SOP", permission: "m6.policy.read", icon: FileText },
   { href: "/documents", label: "Repositori dokumen", permission: "m6.documents.read", icon: FolderKanban },
+  { href: "/assessments", label: "Asesmen tata kelola", permission: "m7.assessments.read", icon: ClipboardCheck },
+  { href: "/assessment-criteria", label: "Kriteria dan pemetaan", permission: "m7.criteria.read", icon: Scale },
 ] as const;
 
 const F0_NAV_ITEMS = [
@@ -278,7 +282,7 @@ export function AppShell({
           {M6_NAV_ITEMS.some((item) => permSet.has(item.permission)) ? (
             <>
               <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
-                Tata kelola M6
+                Tata kelola M6 &amp; M7
               </p>
               <nav aria-label="Navigasi kebijakan dan dokumen M6" className="space-y-1">
                 {M6_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(

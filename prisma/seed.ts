@@ -62,19 +62,27 @@ export async function runF0Seed(prisma: PrismaClient): Promise<void> {
     permIdByCode.set(perm.code, perm.id);
   }
 
-  // 4. Seed Role-Permission Relationships
+  // 4. Seed Role-Permission Relationships (deterministic sync per canonical role)
   for (const [roleCode, permCodes] of Object.entries(ROLE_PERMISSION_MATRIX)) {
     const roleId = roleIdByCode.get(roleCode);
     if (!roleId) continue;
+    const desiredPermIds: string[] = [];
     for (const permCode of permCodes) {
       const permissionId = permIdByCode.get(permCode);
       if (!permissionId) continue;
+      desiredPermIds.push(permissionId);
       await prisma.rolePermission.upsert({
         where: { roleId_permissionId: { roleId, permissionId } },
         update: {},
         create: { roleId, permissionId },
       });
     }
+    await prisma.rolePermission.deleteMany({
+      where: {
+        roleId,
+        permissionId: { notIn: desiredPermIds },
+      },
+    });
   }
 
   // 5. Seed Base Development Organization & Default Computer Lab Unit (SYNTHETIC_DEMO)
