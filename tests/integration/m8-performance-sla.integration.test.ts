@@ -223,12 +223,12 @@ describe("Sprint 8 M8 Performance & SLA Monitoring — Real PostgreSQL Integrati
   let mappingId = "";
   let frameworkRefId = "";
 
-  it("M8-INT-01: verifies F0-M8 seed (104 permissions, 0 fake KPIs/metrics) and prepares multi-unit services, SLAs, incidents & service requests", async () => {
+  it("M8-INT-01: verifies F0-M9 seed (115 permissions, 0 fake KPIs/metrics) and prepares multi-unit services, SLAs, incidents & service requests", async () => {
     await runF0Seed(prisma);
     await runF0Seed(prisma);
 
     expect(await prisma.role.count()).toBe(6);
-    expect(await prisma.permission.count()).toBe(104);
+    expect(await prisma.permission.count()).toBe(115);
     expect(await prisma.performanceIndicator.count()).toBe(0);
     expect(await prisma.serviceMetric.count()).toBe(0);
 

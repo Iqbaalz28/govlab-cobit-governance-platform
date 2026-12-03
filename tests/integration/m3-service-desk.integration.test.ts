@@ -194,7 +194,7 @@ afterAll(async () => {
 describe("Sprint 3 M3 Incident & Service Request Management — Real PostgreSQL Integration & Security Suite", () => {
   it("M3-INT-01: sets up F0+M2+M3 seeded environment, active service with SLAs, assets, and multi-unit actors", async () => {
     await runF0Seed(prisma);
-    expect(await prisma.permission.count()).toBe(104);
+    expect(await prisma.permission.count()).toBe(115);
 
     const org = await prisma.organization.findFirstOrThrow({
       where: { code: "GOVLAB-LAB-PT" },

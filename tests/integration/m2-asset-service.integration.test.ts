@@ -226,7 +226,7 @@ describe("Sprint 2 M2 IT Asset & Service Management — Real PostgreSQL Integrat
       prisma.serviceCalendar.count(),
       prisma.asset.count(),
     ]);
-    expect(permCount).toBe(104);
+    expect(permCount).toBe(115);
     expect(catCount).toBe(4);
     expect(calCount).toBe(1);
     expect(assetCount).toBe(0);

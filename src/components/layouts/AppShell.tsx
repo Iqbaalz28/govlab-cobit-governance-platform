@@ -12,11 +12,15 @@ import {
   BookOpen,
   CalendarClock,
   ClipboardCheck,
+  ClipboardList,
+  CheckCircle2,
   FileLock2,
+  FileSearch,
   FileText,
   FolderKanban,
   Gauge,
   GitPullRequest,
+  LayoutDashboard,
   Scale,
   HardDrive,
   History,
@@ -87,6 +91,14 @@ const M8_NAV_ITEMS = [
   { href: "/performance", label: "Performa & laporan", permission: "m8.metrics.read", icon: BarChart3 },
   { href: "/sla-monitoring", label: "Pemantauan SLA", permission: "m8.sla.read", icon: Timer },
   { href: "/kpis", label: "Katalog & histori KPI", permission: "m8.kpis.read", icon: Gauge },
+] as const;
+
+const M9_NAV_ITEMS = [
+  { href: "/audit-dashboard", label: "Dashboard audit", permission: "m9.audit_sessions.read", icon: LayoutDashboard },
+  { href: "/audit-sessions", label: "Sesi audit", permission: "m9.audit_sessions.read", icon: FileSearch },
+  { href: "/findings", label: "Register temuan", permission: "m9.findings.read", icon: ClipboardList },
+  { href: "/corrective-actions", label: "Tindakan korektif", permission: "m9.actions.read", icon: CheckCircle2 },
+  { href: "/verifications", label: "Antrean verifikasi", permission: "m9.action.verify", icon: ShieldCheck },
 ] as const;
 
 const F0_NAV_ITEMS = [
@@ -383,6 +395,44 @@ export function AppShell({
               </p>
               <nav aria-label="Navigasi performa dan SLA M8" className="space-y-1">
                 {M8_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(
+                  (item) => {
+                    const Icon = item.icon;
+                    const isActive =
+                      pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        className={`flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ${
+                          isActive
+                            ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-sm)]"
+                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+                        }`}
+                      >
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                          <Icon
+                            aria-hidden="true"
+                            className="h-4 w-4 text-[var(--text-muted)]"
+                            strokeWidth={1.5}
+                          />
+                        </span>
+                        <span>{item.label}</span>
+                      </Link>
+                    );
+                  },
+                )}
+              </nav>
+            </>
+          ) : null}
+
+          {M9_NAV_ITEMS.some((item) => permSet.has(item.permission)) ? (
+            <>
+              <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
+                Audit &amp; Perbaikan M9
+              </p>
+              <nav aria-label="Navigasi audit dan perbaikan berkelanjutan M9" className="space-y-1">
+                {M9_NAV_ITEMS.filter((item) => permSet.has(item.permission)).map(
                   (item) => {
                     const Icon = item.icon;
                     const isActive =

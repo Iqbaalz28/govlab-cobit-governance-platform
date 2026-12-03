@@ -33,7 +33,7 @@ describe("F0 Canonical RBAC Catalog (6 Roles & 28 Permissions)", () => {
   it("ensures every permission referenced in ROLE_PERMISSION_MATRIX exists in PERMISSION_CATALOG", () => {
     const knownPermissions = new Set(PERMISSION_CATALOG.map((p) => p.code));
     expect(knownPermissions.size).toBe(PERMISSION_CATALOG.length);
-    expect(PERMISSION_CATALOG).toHaveLength(104);
+    expect(PERMISSION_CATALOG).toHaveLength(115);
 
     for (const [role, perms] of Object.entries(ROLE_PERMISSION_MATRIX)) {
       for (const perm of perms) {

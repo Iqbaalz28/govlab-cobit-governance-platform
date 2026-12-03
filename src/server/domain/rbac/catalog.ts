@@ -205,9 +205,20 @@ export const PERMISSION_CATALOG: ReadonlyArray<PermissionDefinition> = [
   { code: "m8.kpis.calculate", module: "M8", resource: "kpis", action: "create", description: "Menjalankan kalkulasi dan rekalkulasi KPI deterministik" },
   { code: "m8.reports.export", module: "M8", resource: "reports", action: "export", description: "Mengekspor laporan performa dan SLA terotorisasi dalam format CSV/JSON" },
 
-  // Foundational capability permissions reserved for Sprint 9 module (design/05_RBAC_AND_SOD_DESIGN.md)
-  { code: "m9.finding.create", module: "M9", resource: "finding", action: "create", description: "Mencatat temuan audit internal" },
-  { code: "m9.action.verify", module: "M9", resource: "action", action: "verify", description: "Memverifikasi penutupan tindakan korektif (tunduk pada SOD-02)" },
+  // M9 — Audit & Continuous Improvement (Sprint 9 — DEC-M9-02: 13 granular permissions across 6 canonical roles)
+  { code: "m9.audit_sessions.read", module: "M9", resource: "audit_sessions", action: "read", description: "Membaca sesi audit internal, tim auditor, dan ringkasan dashboard audit sesuai scope" },
+  { code: "m9.audit_sessions.manage", module: "M9", resource: "audit_sessions", action: "manage", description: "Membuat, menyetujui rencana, memulai, menangguhkan, menyelesaikan, dan membuka kembali sesi audit" },
+  { code: "m9.findings.read", module: "M9", resource: "findings", action: "read", description: "Membaca register dan detail temuan audit sesuai scope dan penugasan" },
+  { code: "m9.finding.create", module: "M9", resource: "finding", action: "create", description: "Mencatat temuan audit internal (termasuk konversi dari gap asesmen M7)" },
+  { code: "m9.finding.update", module: "M9", resource: "finding", action: "update", description: "Memperbarui draft temuan dan meninjau/menerbitkan temuan audit" },
+  { code: "m9.finding.assign", module: "M9", resource: "finding", action: "assign", description: "Menugaskan atau memindahkan pemilik temuan audit pada unit" },
+  { code: "m9.finding.close", module: "M9", resource: "finding", action: "verify", description: "Menutup atau membuka kembali temuan audit setelah memenuhi prasyarat verifikasi (BR-RULE-25)" },
+  { code: "m9.evidence.link", module: "M9", resource: "evidence", action: "create", description: "Menautkan referensi bukti 5-kelas pada sesi audit, temuan, atau tindakan korektif" },
+  { code: "m9.actions.read", module: "M9", resource: "actions", action: "read", description: "Membaca daftar, progres, dan riwayat tindakan korektif sesuai scope" },
+  { code: "m9.action.manage", module: "M9", resource: "action", action: "manage", description: "Mengusulkan, menyetujui rencana, dan menugaskan pemilik tindakan korektif" },
+  { code: "m9.action.update", module: "M9", resource: "action", action: "update", description: "Memperbarui progres pelaksanaan tindakan korektif dan mengajukan verifikasi" },
+  { code: "m9.action.assign_verifier", module: "M9", resource: "action", action: "assign", description: "Menunjuk Internal Auditor independen sebagai verifikator tindakan korektif" },
+  { code: "m9.action.verify", module: "M9", resource: "action", action: "verify", description: "Memverifikasi efektivitas penutupan tindakan korektif secara independen (tunduk pada SOD-02 dan SOD-04)" },
 ];
 
 export const ROLE_PERMISSION_MATRIX: Readonly<
@@ -261,7 +272,10 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m8.metrics.read",
     "m8.kpis.read",
     "m8.reports.export",
-    // Intentionally NO m4.risks.accept, m5.change.approve, m6.policy.approve, m6.documents.publish, m7.assessment.execute/review/finalize, m8.kpis.manage/calculate, m9.action.verify (SOD-04)
+    "m9.audit_sessions.read",
+    "m9.findings.read",
+    "m9.actions.read",
+    // Intentionally NO m4.risks.accept, m5.change.approve, m6.policy.approve, m6.documents.publish, m7.assessment.execute/review/finalize, m8.kpis.manage/calculate, m9.audit_sessions.manage/finding.*/action.manage/action.verify (SOD-04)
   ],
   GOVERNANCE_MANAGER: [
     "f0.users.read",
@@ -340,6 +354,13 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m8.kpis.manage",
     "m8.kpis.calculate",
     "m8.reports.export",
+    "m9.audit_sessions.read",
+    "m9.findings.read",
+    "m9.finding.assign",
+    "m9.evidence.link",
+    "m9.actions.read",
+    "m9.action.manage",
+    "m9.action.update",
   ],
   LAB_HEAD: [
     "f0.users.read",
@@ -426,6 +447,13 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m8.kpis.manage",
     "m8.kpis.calculate",
     "m8.reports.export",
+    "m9.audit_sessions.read",
+    "m9.findings.read",
+    "m9.finding.assign",
+    "m9.evidence.link",
+    "m9.actions.read",
+    "m9.action.manage",
+    "m9.action.update",
   ],
   TECHNICIAN: [
     "f0.org.read",
@@ -466,6 +494,10 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m8.sla.read",
     "m8.metrics.read",
     "m8.kpis.read",
+    "m9.findings.read",
+    "m9.evidence.link",
+    "m9.actions.read",
+    "m9.action.update",
   ],
   REQUESTER: [
     "f0.org.read",
@@ -516,8 +548,18 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     "m8.metrics.read",
     "m8.kpis.read",
     "m8.reports.export",
+    "m9.audit_sessions.read",
+    "m9.audit_sessions.manage",
+    "m9.findings.read",
     "m9.finding.create",
+    "m9.finding.update",
+    "m9.finding.assign",
+    "m9.finding.close",
+    "m9.evidence.link",
+    "m9.actions.read",
+    "m9.action.assign_verifier",
     "m9.action.verify",
+    // Intentionally NO m9.action.manage, m9.action.update, or f0.evidence.create (SOD-02 & SOD-03)
   ],
 };
 

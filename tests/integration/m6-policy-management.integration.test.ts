@@ -216,12 +216,12 @@ describe("Sprint 6 M6 Policy & Documentation Management — Real PostgreSQL Inte
   let confidentialV1Id = "";
   let v1EvidenceId = "";
 
-  it("M6-INT-01: verifies F0-M8 seed compatibility (104 permissions, 0 fake policies) and provisions role accounts", async () => {
+  it("M6-INT-01: verifies F0-M9 seed compatibility (115 permissions, 0 fake policies) and provisions role accounts", async () => {
     await runF0Seed(prisma);
     await runF0Seed(prisma);
 
     expect(await prisma.role.count()).toBe(6);
-    expect(await prisma.permission.count()).toBe(104);
+    expect(await prisma.permission.count()).toBe(115);
     expect(await prisma.policy.count()).toBe(0);
     expect(await prisma.document.count()).toBe(0);
 

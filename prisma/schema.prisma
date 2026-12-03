@@ -358,6 +358,89 @@ enum KpiCalculationStatus {
   @@map("kpi_calculation_status_enum")
 }
 
+// M9 — Audit & Continuous Improvement Enums (Sprint 9)
+enum AuditType {
+  INTERNAL_COMPLIANCE_REVIEW
+  OPERATIONAL_AUDIT
+  FOLLOW_UP_AUDIT
+  THEMATIC_IT_AUDIT
+
+  @@map("audit_type_enum")
+}
+
+enum AuditSessionStatus {
+  DRAFT
+  PLANNED
+  IN_PROGRESS
+  ON_HOLD
+  REVIEW
+  COMPLETED
+  REOPENED
+  CANCELLED
+
+  @@map("audit_session_status_enum")
+}
+
+enum AuditTeamRole {
+  LEAD_AUDITOR
+  TEAM_AUDITOR
+  OBSERVER
+
+  @@map("audit_team_role_enum")
+}
+
+enum FindingClassification {
+  NON_CONFORMITY
+  OBSERVATION
+  OPPORTUNITY_FOR_IMPROVEMENT
+  POSITIVE_PRACTICE
+
+  @@map("finding_classification_enum")
+}
+
+enum FindingStatus {
+  DRAFT
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  PENDING_VERIFICATION
+  CLOSED
+  REOPENED
+
+  @@map("finding_status_enum")
+}
+
+enum CorrectiveActionStatus {
+  PROPOSED
+  APPROVED
+  IN_PROGRESS
+  SUBMITTED_FOR_VERIFICATION
+  VERIFIED_EFFECTIVE
+  REVISION_REQUIRED
+  REOPENED
+  CANCELLED
+
+  @@map("corrective_action_status_enum")
+}
+
+enum VerificationEffectiveness {
+  EFFECTIVE
+  PARTIALLY_EFFECTIVE
+  INEFFECTIVE
+
+  @@map("verification_effectiveness_enum")
+}
+
+enum AuditEvidenceSourceClass {
+  FILE_EVIDENCE
+  OPERATIONAL_RECORD
+  ASSESSMENT_EVIDENCE
+  KPI_METRIC_SNAPSHOT
+  EXTERNAL_REFERENCE
+
+  @@map("audit_evidence_source_class_enum")
+}
+
 // ============================================================================
 // 1. Identity & Organization (F0)
 // ============================================================================
@@ -394,6 +477,12 @@ model Organization {
   performanceIndicators PerformanceIndicator[]
   kpiCalculations       KpiCalculation[]
   notifications         Notification[]
+  auditSessions         AuditSession[]
+  auditFindings         AuditFinding[]
+  correctiveActions     CorrectiveAction[]
+  actionVerifications   CorrectiveActionVerification[]
+  auditEvidenceLinks    AuditEvidenceLink[]
+  auditEntityHistories  AuditEntityHistory[]
 
   @@index([code])
   @@map("organizations")
@@ -434,6 +523,12 @@ model OrganizationalUnit {
   performanceIndicators PerformanceIndicator[]
   kpiCalculations       KpiCalculation[]
   notifications         Notification[]
+  auditSessions         AuditSession[]
+  auditFindings         AuditFinding[]
+  correctiveActions     CorrectiveAction[]
+  actionVerifications   CorrectiveActionVerification[]
+  auditEvidenceLinks    AuditEvidenceLink[]
+  auditEntityHistories  AuditEntityHistory[]
 
   @@unique([organizationId, code])
   @@index([organizationId, parentId])
@@ -530,6 +625,25 @@ model User {
   computedKpiCalculations  KpiCalculation[]           @relation("KpiCalculationComputer")
   linkedGovMappingKpis     GovernanceMappingKpi[]     @relation("GovMappingKpiLinker")
   notifications            Notification[]             @relation("NotificationRecipient")
+  ledAuditSessions         AuditSession[]             @relation("AuditSessionLead")
+  createdAuditSessions     AuditSession[]             @relation("AuditSessionCreator")
+  approvedAuditSessions    AuditSession[]             @relation("AuditSessionApprover")
+  completedAuditSessions   AuditSession[]             @relation("AuditSessionCompleter")
+  auditTeamAssignments     AuditSessionAuditor[]      @relation("AuditTeamMember")
+  assignedAuditTeamMembers AuditSessionAuditor[]      @relation("AuditTeamAssigner")
+  revokedAuditTeamMembers  AuditSessionAuditor[]      @relation("AuditTeamRevoker")
+  createdAuditFindings     AuditFinding[]             @relation("AuditFindingCreator")
+  ownedAuditFindings       AuditFinding[]             @relation("AuditFindingOwner")
+  reviewedAuditFindings    AuditFinding[]             @relation("AuditFindingReviewer")
+  closedAuditFindings      AuditFinding[]             @relation("AuditFindingCloser")
+  ownedCorrectiveActions   CorrectiveAction[]         @relation("CorrectiveActionOwner")
+  createdCorrectiveActions CorrectiveAction[]         @relation("CorrectiveActionCreator")
+  approvedCorrectiveActs   CorrectiveAction[]         @relation("CorrectiveActionApprover")
+  submittedCorrectiveActs  CorrectiveAction[]         @relation("CorrectiveActionSubmitter")
+  verifierAssignedActs     CorrectiveAction[]         @relation("CorrectiveActionAssignedVerifier")
+  performedVerifications   CorrectiveActionVerification[] @relation("CorrectiveActionVerifier")
+  capturedAuditEvLinks     AuditEvidenceLink[]        @relation("AuditEvidenceCapturer")
+  auditEntityHistories     AuditEntityHistory[]       @relation("AuditEntityHistoryActor")
 
   @@index([email, status])
   @@index([organizationId, status])
@@ -683,6 +797,8 @@ model EvidenceRecord {
   changeRollbackEvidence ChangeImplementation[] @relation("ChangeRollbackEvidence")
   documentVersions       DocumentVersion[]      @relation("DocumentVersionBinary")
   assessmentEvidence     AssessmentEvidence[]   @relation("AssessmentEvidenceRecord")
+  correctiveActionProofs CorrectiveAction[]     @relation("CorrectiveActionCompletionEvidence")
+  auditEvidenceLinks     AuditEvidenceLink[]    @relation("AuditEvidenceFileRecord")
 
   @@index([orgUnitId, entityType, entityId, sensitivityLevel, dataClassification])
   @@map("evidence_records")
@@ -745,8 +861,9 @@ model FrameworkVersion {
 
   references  FrameworkReference[]
   objectives  FrameworkObjective[]
-  criteria    AssessmentCriterion[]
-  assessments AssessmentRecord[]
+  criteria      AssessmentCriterion[]
+  assessments   AssessmentRecord[]
+  auditSessions AuditSession[]
 
   @@unique([name, versionLabel])
   @@index([name, isPrimary])
@@ -779,6 +896,7 @@ model FrameworkReference {
   criteria              AssessmentCriterion[]
   controlReviews        ControlReview[]
   performanceIndicators PerformanceIndicator[]
+  auditFindings         AuditFinding[]
 
   @@unique([frameworkVersionId, referenceCode])
   @@index([frameworkVersionId, verificationStatus])
@@ -1796,6 +1914,8 @@ model AssessmentRecord {
   gaps             AssessmentGap[]
   recommendations  AssessmentRecommendation[]
   history          AssessmentHistory[]
+  auditSessions    AuditSession[]
+  auditFindings    AuditFinding[]
 
   @@index([orgUnitId, frameworkVersionId, status, dataClassification])
   @@index([assessorId, status])
@@ -1887,6 +2007,7 @@ model AssessmentGap {
   criterion       AssessmentCriterion        @relation(fields: [criterionId], references: [id], onDelete: Restrict)
   identifiedBy    User                       @relation("AssessmentGapIdentifier", fields: [identifiedById], references: [id], onDelete: Restrict)
   recommendations AssessmentRecommendation[]
+  auditFindings   AuditFinding[]
 
   @@index([assessmentId, status])
   @@map("assessment_gaps")
@@ -1910,8 +2031,9 @@ model AssessmentRecommendation {
 
   assessment AssessmentRecord @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
   gap        AssessmentGap    @relation(fields: [gapId], references: [id], onDelete: Restrict)
-  owner      User?            @relation("AssessmentRecOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  createdBy  User             @relation("AssessmentRecCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  owner         User?          @relation("AssessmentRecOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy     User           @relation("AssessmentRecCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  auditFindings AuditFinding[]
 
   @@index([assessmentId, gapId])
   @@map("assessment_recommendations")
@@ -2136,4 +2258,276 @@ model Notification {
   @@unique([userId, dedupKey])
   @@index([userId, readAt, createdAt(sort: Desc)])
   @@map("notifications")
+}
+
+// ============================================================================
+// 13. M9 — Audit & Continuous Improvement (Sprint 9)
+// ============================================================================
+
+model AuditSession {
+  id                  String             @id @default(uuid()) @db.Uuid
+  sessionCode         String             @unique @map("session_code") @db.VarChar(32)
+  organizationId      String             @map("organization_id") @db.Uuid
+  orgUnitId           String             @map("org_unit_id") @db.Uuid
+  frameworkVersionId  String             @map("framework_version_id") @db.Uuid
+  relatedAssessmentId String?            @map("related_assessment_id") @db.Uuid
+  leadAuditorId       String             @map("lead_auditor_id") @db.Uuid
+  title               String             @db.VarChar(200)
+  description         String             @db.Text
+  auditType           AuditType          @default(INTERNAL_COMPLIANCE_REVIEW) @map("audit_type")
+  scopeNotes          String             @map("scope_notes") @db.Text
+  objective           String             @db.Text
+  criteriaNotes       String             @map("criteria_notes") @db.Text
+  methodology         String             @db.Text
+  plannedStartDate    DateTime           @map("planned_start_date") @db.Date
+  plannedEndDate      DateTime           @map("planned_end_date") @db.Date
+  actualStartDate     DateTime?          @map("actual_start_date") @db.Date
+  actualEndDate       DateTime?          @map("actual_end_date") @db.Date
+  status              AuditSessionStatus @default(DRAFT)
+  closureSummary      String?            @map("closure_summary") @db.Text
+  version             Int                @default(1)
+  dataClassification  DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdById         String             @map("created_by") @db.Uuid
+  approvedById        String?            @map("approved_by") @db.Uuid
+  completedById       String?            @map("completed_by") @db.Uuid
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization      Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit           OrganizationalUnit    @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  frameworkVersion  FrameworkVersion      @relation(fields: [frameworkVersionId], references: [id], onDelete: Restrict)
+  relatedAssessment AssessmentRecord?     @relation(fields: [relatedAssessmentId], references: [id], onDelete: Restrict)
+  leadAuditor       User                  @relation("AuditSessionLead", fields: [leadAuditorId], references: [id], onDelete: Restrict)
+  createdBy         User                  @relation("AuditSessionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy        User?                 @relation("AuditSessionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  completedBy       User?                 @relation("AuditSessionCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  auditors          AuditSessionAuditor[]
+  findings          AuditFinding[]
+  evidenceLinks     AuditEvidenceLink[]
+  historyEntries    AuditEntityHistory[]
+
+  @@index([organizationId, orgUnitId, status, dataClassification])
+  @@index([leadAuditorId, status])
+  @@index([relatedAssessmentId])
+  @@map("audit_sessions")
+}
+
+model AuditSessionAuditor {
+  id               String        @id @default(uuid()) @db.Uuid
+  auditSessionId   String        @map("audit_session_id") @db.Uuid
+  auditorId        String        @map("auditor_id") @db.Uuid
+  teamRole         AuditTeamRole @default(TEAM_AUDITOR) @map("team_role")
+  assignedById     String        @map("assigned_by") @db.Uuid
+  assignedAt       DateTime      @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  revokedAt        DateTime?     @map("revoked_at") @db.Timestamptz(6)
+  revokedById      String?       @map("revoked_by") @db.Uuid
+  revocationReason String?       @map("revocation_reason") @db.VarChar(300)
+
+  auditSession AuditSession @relation(fields: [auditSessionId], references: [id], onDelete: Restrict)
+  auditor      User         @relation("AuditTeamMember", fields: [auditorId], references: [id], onDelete: Restrict)
+  assignedBy   User         @relation("AuditTeamAssigner", fields: [assignedById], references: [id], onDelete: Restrict)
+  revokedBy    User?        @relation("AuditTeamRevoker", fields: [revokedById], references: [id], onDelete: Restrict)
+
+  @@index([auditSessionId, revokedAt])
+  @@index([auditorId, revokedAt])
+  @@map("audit_session_auditors")
+}
+
+model AuditFinding {
+  id                         String                @id @default(uuid()) @db.Uuid
+  findingCode                String                @unique @map("finding_code") @db.VarChar(32)
+  organizationId             String                @map("organization_id") @db.Uuid
+  orgUnitId                  String                @map("org_unit_id") @db.Uuid
+  auditSessionId             String                @map("audit_session_id") @db.Uuid
+  assessmentId               String?               @map("assessment_id") @db.Uuid
+  assessmentGapId            String?               @map("assessment_gap_id") @db.Uuid
+  assessmentRecommendationId String?               @map("assessment_recommendation_id") @db.Uuid
+  frameworkReferenceId       String?               @map("framework_reference_id") @db.Uuid
+  title                      String                @db.VarChar(200)
+  description                String                @db.Text
+  criteriaReference          String                @map("criteria_reference") @db.Text
+  classification             FindingClassification @default(NON_CONFORMITY)
+  severity                   PriorityLevel         @default(MEDIUM)
+  rootCause                  String                @map("root_cause") @db.Text
+  impact                     String                @db.Text
+  recommendation             String                @db.Text
+  ownerId                    String?               @map("owner_id") @db.Uuid
+  dueDate                    DateTime              @map("due_date") @db.Date
+  status                     FindingStatus         @default(DRAFT)
+  createdById                String                @map("created_by") @db.Uuid
+  reviewedById               String?               @map("reviewed_by") @db.Uuid
+  reviewedAt                 DateTime?             @map("reviewed_at") @db.Timestamptz(6)
+  closedById                 String?               @map("closed_by") @db.Uuid
+  closedAt                   DateTime?             @map("closed_at") @db.Timestamptz(6)
+  reopenCount                Int                   @default(0) @map("reopen_count")
+  version                    Int                   @default(1)
+  dataClassification         DataClassification    @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt                  DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                  DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization             Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit                  OrganizationalUnit        @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  auditSession             AuditSession              @relation(fields: [auditSessionId], references: [id], onDelete: Restrict)
+  assessment               AssessmentRecord?         @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  assessmentGap            AssessmentGap?            @relation(fields: [assessmentGapId], references: [id], onDelete: Restrict)
+  assessmentRecommendation AssessmentRecommendation? @relation(fields: [assessmentRecommendationId], references: [id], onDelete: Restrict)
+  frameworkReference       FrameworkReference?       @relation(fields: [frameworkReferenceId], references: [id], onDelete: Restrict)
+  owner                    User?                     @relation("AuditFindingOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  createdBy                User                      @relation("AuditFindingCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy               User?                     @relation("AuditFindingReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  closedBy                 User?                     @relation("AuditFindingCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  correctiveActions        CorrectiveAction[]
+  evidenceLinks            AuditEvidenceLink[]
+  historyEntries           AuditEntityHistory[]
+
+  @@index([auditSessionId, status, severity])
+  @@index([orgUnitId, status, dueDate, dataClassification])
+  @@index([ownerId, status])
+  @@index([assessmentGapId])
+  @@map("audit_findings")
+}
+
+model CorrectiveAction {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  actionCode           String                 @unique @map("action_code") @db.VarChar(32)
+  organizationId       String                 @map("organization_id") @db.Uuid
+  orgUnitId            String                 @map("org_unit_id") @db.Uuid
+  findingId            String                 @map("finding_id") @db.Uuid
+  actionDescription    String                 @map("action_description") @db.Text
+  rootCauseReference   String                 @map("root_cause_reference") @db.Text
+  actionPlan           String                 @map("action_plan") @db.Text
+  ownerId              String                 @map("owner_id") @db.Uuid
+  plannedStartDate     DateTime?              @map("planned_start_date") @db.Date
+  dueDate              DateTime               @map("due_date") @db.Date
+  actualCompletionDate DateTime?              @map("actual_completion_date") @db.Date
+  progressPct          Int                    @default(0) @map("progress_pct")
+  status               CorrectiveActionStatus @default(PROPOSED)
+  completionNotes      String?                @map("completion_notes") @db.Text
+  completionEvidenceId String?                @map("completion_evidence_id") @db.Uuid
+  createdById          String                 @map("created_by") @db.Uuid
+  approvedById         String?                @map("approved_by") @db.Uuid
+  approvedAt           DateTime?              @map("approved_at") @db.Timestamptz(6)
+  submittedById        String?                @map("submitted_by") @db.Uuid
+  submittedAt          DateTime?              @map("submitted_at") @db.Timestamptz(6)
+  assignedVerifierId   String?                @map("assigned_verifier_id") @db.Uuid
+  closedAt             DateTime?              @map("closed_at") @db.Timestamptz(6)
+  version              Int                    @default(1)
+  dataClassification   DataClassification     @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization       Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit            OrganizationalUnit             @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  finding            AuditFinding                   @relation(fields: [findingId], references: [id], onDelete: Restrict)
+  owner              User                           @relation("CorrectiveActionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  completionEvidence EvidenceRecord?                @relation("CorrectiveActionCompletionEvidence", fields: [completionEvidenceId], references: [id], onDelete: Restrict)
+  createdBy          User                           @relation("CorrectiveActionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy         User?                          @relation("CorrectiveActionApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  submittedBy        User?                          @relation("CorrectiveActionSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  assignedVerifier   User?                          @relation("CorrectiveActionAssignedVerifier", fields: [assignedVerifierId], references: [id], onDelete: Restrict)
+  verifications      CorrectiveActionVerification[]
+  evidenceLinks      AuditEvidenceLink[]
+  historyEntries     AuditEntityHistory[]
+
+  @@index([findingId, status])
+  @@index([ownerId, status, dueDate])
+  @@index([orgUnitId, status, dueDate, dataClassification])
+  @@index([assignedVerifierId, status])
+  @@map("corrective_actions")
+}
+
+model CorrectiveActionVerification {
+  id                     String                    @id @default(uuid()) @db.Uuid
+  verificationCode       String                    @unique @map("verification_code") @db.VarChar(32)
+  organizationId         String                    @map("organization_id") @db.Uuid
+  orgUnitId              String                    @map("org_unit_id") @db.Uuid
+  correctiveActionId     String                    @map("corrective_action_id") @db.Uuid
+  verifierId             String                    @map("verifier_id") @db.Uuid
+  verificationMethod     String                    @map("verification_method") @db.VarChar(60)
+  verificationCriteria   String                    @map("verification_criteria") @db.Text
+  evidenceReviewedJson   Json                      @default("[]") @map("evidence_reviewed_json") @db.JsonB
+  effectivenessResult    VerificationEffectiveness @map("effectiveness_result")
+  verificationNotes      String                    @map("verification_notes") @db.Text
+  rejectionReason        String?                   @map("rejection_reason") @db.Text
+  followUpRecommendation String?                   @map("follow_up_recommendation") @db.Text
+  dataClassification     DataClassification        @default(SYNTHETIC_DEMO) @map("data_classification")
+  verifiedAt             DateTime                  @default(now()) @map("verified_at") @db.Timestamptz(6)
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit          OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  correctiveAction CorrectiveAction   @relation(fields: [correctiveActionId], references: [id], onDelete: Restrict)
+  verifier         User               @relation("CorrectiveActionVerifier", fields: [verifierId], references: [id], onDelete: Restrict)
+
+  @@index([correctiveActionId, verifiedAt(sort: Desc)])
+  @@index([verifierId, verifiedAt(sort: Desc)])
+  @@map("corrective_action_verifications")
+}
+
+model AuditEvidenceLink {
+  id                      String                   @id @default(uuid()) @db.Uuid
+  organizationId          String                   @map("organization_id") @db.Uuid
+  orgUnitId               String                   @map("org_unit_id") @db.Uuid
+  auditSessionId          String?                  @map("audit_session_id") @db.Uuid
+  auditFindingId          String?                  @map("audit_finding_id") @db.Uuid
+  correctiveActionId      String?                  @map("corrective_action_id") @db.Uuid
+  sourceClass             AuditEvidenceSourceClass @map("source_class")
+  sourceModule            String                   @map("source_module") @db.VarChar(16)
+  sourceEntityType        String                   @map("source_entity_type") @db.VarChar(50)
+  sourceEntityId          String?                  @map("source_entity_id") @db.Uuid
+  sourceReferenceCode     String                   @map("source_reference_code") @db.VarChar(80)
+  evidenceRecordId        String?                  @map("evidence_record_id") @db.Uuid
+  fileSha256Snapshot      String?                  @map("file_sha256_snapshot") @db.Char(64)
+  sourceSnapshotSignature String?                  @map("source_snapshot_signature") @db.VarChar(128)
+  externalUrlOrCitation   String?                  @map("external_url_or_citation") @db.VarChar(500)
+  relationNotes           String?                  @map("relation_notes") @db.VarChar(300)
+  dataClassification      DataClassification       @default(SYNTHETIC_DEMO) @map("data_classification")
+  capturedById            String                   @map("captured_by") @db.Uuid
+  capturedAt              DateTime                 @default(now()) @map("captured_at") @db.Timestamptz(6)
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit          OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  auditSession     AuditSession?      @relation(fields: [auditSessionId], references: [id], onDelete: Restrict)
+  auditFinding     AuditFinding?      @relation(fields: [auditFindingId], references: [id], onDelete: Restrict)
+  correctiveAction CorrectiveAction?  @relation(fields: [correctiveActionId], references: [id], onDelete: Restrict)
+  evidenceRecord   EvidenceRecord?    @relation("AuditEvidenceFileRecord", fields: [evidenceRecordId], references: [id], onDelete: Restrict)
+  capturedBy       User               @relation("AuditEvidenceCapturer", fields: [capturedById], references: [id], onDelete: Restrict)
+
+  @@index([auditSessionId])
+  @@index([auditFindingId])
+  @@index([correctiveActionId])
+  @@index([evidenceRecordId])
+  @@index([sourceClass, sourceModule, sourceEntityId])
+  @@map("audit_evidence_links")
+}
+
+model AuditEntityHistory {
+  id                 String             @id @default(uuid()) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  orgUnitId          String             @map("org_unit_id") @db.Uuid
+  entityType         String             @map("entity_type") @db.VarChar(32)
+  entityId           String             @map("entity_id") @db.Uuid
+  auditSessionId     String?            @map("audit_session_id") @db.Uuid
+  auditFindingId     String?            @map("audit_finding_id") @db.Uuid
+  correctiveActionId String?            @map("corrective_action_id") @db.Uuid
+  eventType          String             @map("event_type") @db.VarChar(60)
+  fromStatus         String?            @map("from_status") @db.VarChar(40)
+  toStatus           String?            @map("to_status") @db.VarChar(40)
+  reason             String?            @db.Text
+  metadataJson       Json               @default("{}") @map("metadata_json") @db.JsonB
+  actorId            String             @map("actor_id") @db.Uuid
+  dataClassification DataClassification @default(SYNTHETIC_DEMO) @map("data_classification")
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  orgUnit          OrganizationalUnit @relation(fields: [orgUnitId], references: [id], onDelete: Restrict)
+  auditSession     AuditSession?      @relation(fields: [auditSessionId], references: [id], onDelete: Restrict)
+  auditFinding     AuditFinding?      @relation(fields: [auditFindingId], references: [id], onDelete: Restrict)
+  correctiveAction CorrectiveAction?  @relation(fields: [correctiveActionId], references: [id], onDelete: Restrict)
+  actor            User               @relation("AuditEntityHistoryActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entityType, entityId, createdAt(sort: Asc)])
+  @@index([auditSessionId, createdAt(sort: Desc)])
+  @@index([auditFindingId, createdAt(sort: Desc)])
+  @@index([correctiveActionId, createdAt(sort: Desc)])
+  @@map("audit_entity_history")
 }

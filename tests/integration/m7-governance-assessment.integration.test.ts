@@ -261,12 +261,12 @@ describe("Sprint 7 M7 Governance Assessment — Real PostgreSQL Integration & Se
   let review2Id = "";
   let gapId = "";
 
-  it("M7-INT-01: verifies F0-M8 seed (104 permissions, 0 fake assessments) and prepares M2-M6 operational evidence records", async () => {
+  it("M7-INT-01: verifies F0-M9 seed (115 permissions, 0 fake assessments) and prepares M2-M6 operational evidence records", async () => {
     await runF0Seed(prisma);
     await runF0Seed(prisma);
 
     expect(await prisma.role.count()).toBe(6);
-    expect(await prisma.permission.count()).toBe(104);
+    expect(await prisma.permission.count()).toBe(115);
     expect(await prisma.assessmentRecord.count()).toBe(0);
 
     const org = await prisma.organization.findFirstOrThrow({

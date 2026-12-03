@@ -226,7 +226,7 @@ describe("Sprint 1 F0 Foundation — Real PostgreSQL Integration & Security Suit
       ]);
 
     expect(roleCount).toBe(6);
-    expect(permCount).toBe(104);
+    expect(permCount).toBe(115);
     expect(rpCount).toBeGreaterThanOrEqual(120);
     expect(fvCount).toBe(2);
     expect(frCount).toBe(1);

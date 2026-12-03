@@ -221,11 +221,11 @@ describe("Sprint 5 M5 Change & Configuration Management — Real PostgreSQL Inte
   let rejectedChangeId = "";
   let testEvidenceId = "";
 
-  it("M5-INT-01: verifies F0-M8 seed compatibility (104 permissions, 0 fake changes) and prepares M2/M3/M4 linked resources", async () => {
+  it("M5-INT-01: verifies F0-M9 seed compatibility (115 permissions, 0 fake changes) and prepares M2/M3/M4 linked resources", async () => {
     await runF0Seed(prisma);
     await runF0Seed(prisma);
 
-    expect(await prisma.permission.count()).toBe(104);
+    expect(await prisma.permission.count()).toBe(115);
     expect(await prisma.changeRequest.count()).toBe(0);
 
     const org = await prisma.organization.findFirstOrThrow({
