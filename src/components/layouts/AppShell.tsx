@@ -10,10 +10,12 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  Building2,
   CalendarClock,
   ClipboardCheck,
   ClipboardList,
   CheckCircle2,
+  Download,
   FileLock2,
   FileSearch,
   FileText,
@@ -87,10 +89,15 @@ const M6_NAV_ITEMS = [
   { href: "/assessment-criteria", label: "Kriteria dan pemetaan", permission: "m7.criteria.read", icon: Scale },
 ] as const;
 
+const M1_NAV_ITEMS = [
+  { href: "/dashboard", label: "Ringkasan tata kelola", permission: null, icon: Activity },
+] as const;
+
 const M8_NAV_ITEMS = [
   { href: "/performance", label: "Performa & laporan", permission: "m8.metrics.read", icon: BarChart3 },
   { href: "/sla-monitoring", label: "Pemantauan SLA", permission: "m8.sla.read", icon: Timer },
   { href: "/kpis", label: "Katalog & histori KPI", permission: "m8.kpis.read", icon: Gauge },
+  { href: "/reports", label: "Pusat laporan CSV", permission: "m8.reports.export", icon: Download },
 ] as const;
 
 const M9_NAV_ITEMS = [
@@ -102,6 +109,7 @@ const M9_NAV_ITEMS = [
 ] as const;
 
 const F0_NAV_ITEMS = [
+  { href: "/organization", label: "Profil organisasi", permission: "f0.org.read", icon: Building2 },
   { href: "/users", label: "Pengguna", permission: "f0.users.read", icon: Users },
   { href: "/roles", label: "Peran dan izin", permission: "f0.roles.read", icon: KeyRound },
   { href: "/audit-logs", label: "Audit trail", permission: "f0.audit_logs.read", icon: ScrollText },
@@ -267,7 +275,7 @@ export function AppShell({
       <aside className="hidden w-[256px] shrink-0 border-r border-[var(--border-hairline)] bg-[var(--bg-deep)] p-4 md:flex md:flex-col md:justify-between">
         <div>
           <Link
-            href="/account"
+            href="/dashboard"
             className="flex h-10 items-center gap-2 px-2 text-[16px] font-medium text-[var(--text-primary)]"
           >
             <ShieldCheck
@@ -277,6 +285,37 @@ export function AppShell({
             />
             <span>GOVLAB</span>
           </Link>
+
+          <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
+            Utama M1
+          </p>
+          <nav aria-label="Navigasi utama M1" className="space-y-1">
+            {M1_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive =
+                pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex h-9 items-center gap-2 rounded-[8px] px-2 text-[14px] transition-colors duration-150 ${
+                    isActive
+                      ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[var(--shadow-sm)]"
+                      : "text-[var(--text-secondary)] hover:bg-[var(--bg-raised)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                    <Icon
+                      aria-hidden="true"
+                      className="h-4 w-4 text-[var(--text-muted)]"
+                      strokeWidth={1.5}
+                    />
+                  </span>
+                  <span>{item.label}</span>
+                </Link>
+              );
+            })}
+          </nav>
 
           <p className="mt-6 mb-2 px-2 text-[12px] font-medium text-[var(--text-muted)]">
             Operasional M2, M3 &amp; M5

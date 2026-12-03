@@ -16,17 +16,23 @@ export function okResponse<T>(
     readonly status?: number;
     readonly pagination?: PaginationMeta;
     readonly correlationId?: string;
+    readonly dataClassification?: "REAL" | "TEST" | "SYNTHETIC_DEMO";
+    readonly containsSimulatedData?: boolean;
   },
 ) {
   const env = getEnv();
+  const resolvedClassification =
+    options?.dataClassification ?? env.DEFAULT_DATA_CLASSIFICATION;
+  const resolvedSimulated =
+    options?.containsSimulatedData ??
+    (env.CASE_STUDY_MODE === "MODE_B" ||
+      resolvedClassification === "SYNTHETIC_DEMO");
   const body = {
     data,
     meta: {
       ...(options?.pagination ? { pagination: options.pagination } : {}),
-      dataClassification: env.DEFAULT_DATA_CLASSIFICATION,
-      containsSimulatedData:
-        env.CASE_STUDY_MODE === "MODE_B" ||
-        env.DEFAULT_DATA_CLASSIFICATION === "SYNTHETIC_DEMO",
+      dataClassification: resolvedClassification,
+      containsSimulatedData: resolvedSimulated,
       timestampUtc: new Date().toISOString(),
     },
   };
